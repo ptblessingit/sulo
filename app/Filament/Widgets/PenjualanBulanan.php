@@ -9,6 +9,11 @@ use Filament\Widgets\ChartWidget;
 
 class PenjualanBulanan extends ChartWidget
 {
+    public static function canView(): bool
+    {
+        return (bool) auth()->user()?->can('laporan.lihat');
+    }
+
     protected static ?int $sort = 2;
 
     protected ?string $heading = 'Penjualan bulanan vs titik impas';

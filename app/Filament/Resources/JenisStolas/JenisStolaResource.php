@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\JenisStolas;
 
+use App\Filament\Concerns\DijagaIzin;
 use App\Filament\Resources\JenisStolas\Pages\CreateJenisStola;
 use App\Filament\Resources\JenisStolas\Pages\EditJenisStola;
 use App\Filament\Resources\JenisStolas\Pages\ListJenisStolas;
@@ -16,6 +17,8 @@ use Filament\Tables\Table;
 
 class JenisStolaResource extends Resource
 {
+    use DijagaIzin;
+
     protected static ?string $model = JenisStola::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedSwatch;
@@ -59,5 +62,15 @@ class JenisStolaResource extends Resource
             'create' => CreateJenisStola::route('/create'),
             'edit' => EditJenisStola::route('/{record}/edit'),
         ];
+    }
+
+    protected static function izinLihat(): string
+    {
+        return 'produksi.lihat';
+    }
+
+    protected static function izinKelola(): string
+    {
+        return 'produksi.kelola';
     }
 }

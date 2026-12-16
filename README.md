@@ -1,6 +1,6 @@
-# SULO · Kalkulator HPP dan Harga Jual Stola
+# SULO
 
-Aplikasi web untuk PT SULO menghitung HPP (harga pokok produksi), harga jual, laba, dan titik impas stola Gereja Toraja dari biaya bahan (kain, benang, bordir, listrik), upah, dan overhead.
+Aplikasi web PT SULO. Saat ini berisi kalkulator HPP (harga pokok produksi), harga jual, laba, dan titik impas stola Gereja Toraja dari biaya bahan (kain, benang, bordir, listrik), upah, dan overhead, serta pesanan stola, stok bahan, dan laba aktual. Modul Terbitan & Distribusi (katalog, pesanan, invoice, pengiriman) akan dipindahkan ke sini dari SIGET; peran, izin, dan salinan data organisasi sudah disiapkan untuk itu.
 
 Dibangun dengan Laravel 12, Filament 5, dan MySQL (SQLite untuk pengembangan).
 
@@ -10,6 +10,34 @@ Dibangun dengan Laravel 12, Filament 5, dan MySQL (SQLite untuk pengembangan).
 - **Kalkulator HPP:** pilih jenis stola, strategi margin, dan jumlah pesanan; rincian HPP, harga jual, laba, margin, total pesanan, dan BEP langsung tampil. Hasil bisa disimpan dan dicetak sebagai penawaran PDF.
 - **Laporan:** simulasi harga untuk markup 20/30/40/50%, BEP per jenis stola, rekap perhitungan per periode, riwayat harga bahan. Ekspor PDF dan Excel.
 - **Dasbor:** ringkasan dan grafik HPP dibanding harga jual.
+- **Pengguna dan peran:** setiap akun harus punya minimal satu peran (lihat bagian Peran dan izin).
+- **Organisasi (SIGET):** salinan Wilayah, Klasis, Jemaat, dan lembaga dari SIGET untuk pesanan dan pengiriman.
+
+## Peran dan izin
+
+Izin ditulis per aksi (`modul.aksi`, daftar lengkap di `app/Support/Izin.php`). Peran adalah kumpulan izin yang disimpan di database dan bisa diubah Admin dari menu Administrasi → Peran. Satu pengguna boleh punya beberapa peran.
+
+| Peran | Isi |
+|---|---|
+| Admin SULO | Semua izin, termasuk izin baru kelak |
+| Pimpinan | Melihat semua data, margin, kunci/buka kunci dan batalkan pesanan, batal pengiriman |
+| Petugas Pesanan | Katalog dan edisi, pelanggan, catat dan konfirmasi pesanan |
+| Keuangan | Invoice, pembayaran, melihat pesanan dan HPP |
+| Petugas Gudang & Pengiriman | Menandai pesanan dikirim; batch, metode, resi, label, kemasan, alamat |
+| Petugas Produksi | Master produksi, stok bahan, kalkulator HPP, tahap produksi pesanan (potong sampai selesai) |
+| Pembaca | Hanya melihat |
+
+Aturan pengaman: peran Admin hanya bisa diberikan dan akun Admin hanya bisa diubah oleh Admin; pengguna tidak bisa mengubah perannya sendiri; admin terakhir tidak bisa dicabut atau dihapus; hanya Admin yang mengubah isi peran. Saat pembaruan pertama, semua akun lama otomatis menjadi Admin supaya tidak ada yang terkunci; sesuaikan perannya dari menu Pengguna.
+
+Pemulihan dari server: `php artisan sulo:beri-peran email@contoh.id admin`.
+
+## Sinkronisasi organisasi dari SIGET
+
+SIGET tetap sumber data organisasi. SULO menyimpan salinan (`siget_id`, kode, nama, jenis, induk, aktif) dan tidak pernah menghapusnya: organisasi yang hilang dari SIGET hanya dinonaktifkan supaya pesanan lama tetap punya rujukan.
+
+- Dari berkas: menu Administrasi → Organisasi → *Sinkronkan dari berkas*, atau `php artisan sulo:sinkron-organisasi path/ke/berkas.csv`. CSV (koma atau titik koma) atau JSON berisi **semua** organisasi dengan kolom `siget_id, kode, nama, jenis, induk_siget_id, aktif` (nama kolom SIGET `id, code, name, type, parent_id, is_active` juga diterima).
+- Dari API: isi `SIGET_API_URL` dan `SIGET_API_TOKEN` di `.env`, lalu `php artisan sulo:sinkron-organisasi` atau tombol *Sinkronkan dari SIGET*. SULO memanggil `GET {SIGET_API_URL}/organisasi` dengan token Bearer dan menerima JSON berupa daftar atau `{"data": [...]}`. Endpoint ini belum ada di SIGET.
+- Satu baris salah membatalkan seluruh sinkronisasi. Bila lebih dari 20% organisasi aktif akan dinonaktifkan, sinkronisasi berhenti dan minta konfirmasi (`--paksa`).
 
 ## Rumus
 
@@ -35,7 +63,7 @@ php artisan storage:link
 php artisan serve
 ```
 
-Buka http://localhost:8000/admin. Akun awal dibuat dari `ADMIN_EMAIL` dan `ADMIN_PASSWORD` di `.env` (bawaan: `admin@sulo.test` / `ganti-password-ini`). Akun tambahan: `php artisan make:filament-user`.
+Buka http://localhost:8000/admin. Akun awal dibuat dari `ADMIN_EMAIL` dan `ADMIN_PASSWORD` di `.env` (bawaan: `admin@sulo.test` / `ganti-password-ini`). Akun tambahan dibuat dari menu Administrasi → Pengguna. Akun yang dibuat dengan `php artisan make:filament-user` belum punya peran sehingga belum bisa masuk; beri peran dengan `php artisan sulo:beri-peran`.
 
 Tes: `php artisan test`.
 

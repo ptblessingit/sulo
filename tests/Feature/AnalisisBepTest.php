@@ -55,7 +55,7 @@ class AnalisisBepTest extends TestCase
 
     public function test_halaman_dan_ekspor(): void
     {
-        $this->actingAs(User::factory()->create());
+        $this->actingAs(User::factory()->peran('admin')->create());
         $standar = JenisStola::where('kode', 'ST-02')->first();
 
         Livewire::test(AnalisisBep::class)

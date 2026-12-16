@@ -26,6 +26,11 @@ class LabaAktual extends Page
 
     protected static ?string $navigationLabel = 'Laba aktual vs perkiraan';
 
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->can('laporan.lihat');
+    }
+
     protected static ?string $title = 'Laba aktual vs perkiraan';
 
     protected static ?string $slug = 'laba-aktual';

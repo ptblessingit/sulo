@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Perhitungans;
 
+use App\Filament\Concerns\DijagaIzin;
 use App\Filament\Resources\Perhitungans\Pages\ListPerhitungans;
 use App\Filament\Resources\Perhitungans\Schemas\PerhitunganForm;
 use App\Filament\Resources\Perhitungans\Tables\PerhitungansTable;
@@ -14,6 +15,8 @@ use Filament\Tables\Table;
 
 class PerhitunganResource extends Resource
 {
+    use DijagaIzin;
+
     protected static ?string $model = Perhitungan::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentList;
@@ -64,5 +67,15 @@ class PerhitunganResource extends Resource
         return [
             'index' => ListPerhitungans::route('/'),
         ];
+    }
+
+    protected static function izinLihat(): string
+    {
+        return 'hpp.lihat';
+    }
+
+    protected static function izinKelola(): string
+    {
+        return 'hpp.hapus';
     }
 }

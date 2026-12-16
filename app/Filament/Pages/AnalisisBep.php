@@ -27,6 +27,11 @@ class AnalisisBep extends Page
 
     protected static ?string $navigationLabel = 'Analisis BEP';
 
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->can('hpp.lihat');
+    }
+
     protected static ?string $title = 'Analisis titik impas (BEP)';
 
     protected static ?string $slug = 'analisis-bep';

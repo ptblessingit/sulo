@@ -24,7 +24,7 @@ class KendaliBiayaTest extends TestCase
     {
         parent::setUp();
         $this->seed(ContohDataSeeder::class);
-        $this->actingAs(User::factory()->create());
+        $this->actingAs(User::factory()->peran('admin')->create());
     }
 
     private function kain(): BahanBaku

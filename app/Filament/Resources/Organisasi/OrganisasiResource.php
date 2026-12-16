@@ -1,0 +1,88 @@
+<?php
+
+namespace App\Filament\Resources\Organisasi;
+
+use App\Filament\Resources\Organisasi\Pages\ListOrganisasi;
+use App\Models\Organisasi;
+use BackedEnum;
+use Filament\Resources\Resource;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
+use UnitEnum;
+
+/** Daftar salinan organisasi dari SIGET. Hanya baca; perubahan datang dari sinkronisasi. */
+class OrganisasiResource extends Resource
+{
+    protected static ?string $model = Organisasi::class;
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBuildingLibrary;
+
+    protected static ?string $modelLabel = 'organisasi';
+
+    protected static ?string $pluralModelLabel = 'organisasi';
+
+    protected static ?string $navigationLabel = 'Organisasi (SIGET)';
+
+    protected static string|UnitEnum|null $navigationGroup = 'Administrasi';
+
+    protected static ?int $navigationSort = 3;
+
+    protected static ?string $slug = 'organisasi';
+
+    protected static ?string $recordTitleAttribute = 'nama';
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->defaultSort('nama')
+            ->columns([
+                TextColumn::make('kode')->searchable()->sortable()->placeholder('–'),
+                TextColumn::make('nama')->searchable()->sortable(),
+                TextColumn::make('jenis')->badge()->sortable(),
+                TextColumn::make('induk.nama')->label('Induk')->placeholder('–')->searchable(),
+                IconColumn::make('aktif')->boolean(),
+                TextColumn::make('siget_id')->label('ID SIGET')->color('gray')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('disinkron_pada')->label('Disinkronkan')->since()->toggleable(isToggledHiddenByDefault: true),
+            ])
+            ->filters([
+                SelectFilter::make('jenis')->options(fn () => Organisasi::query()->distinct()->orderBy('jenis')->pluck('jenis', 'jenis')->all()),
+                SelectFilter::make('induk_id')->label('Induk')->relationship('induk', 'nama')->searchable(),
+                TernaryFilter::make('aktif')->default(true),
+            ]);
+    }
+
+    public static function getPages(): array
+    {
+        return ['index' => ListOrganisasi::route('/')];
+    }
+
+    public static function canViewAny(): bool
+    {
+        return (bool) auth()->user()?->can('organisasi.lihat');
+    }
+
+    public static function canCreate(): bool
+    {
+        return false;
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return false;
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return false;
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return false;
+    }
+}

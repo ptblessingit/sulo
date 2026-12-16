@@ -9,6 +9,11 @@ use Filament\Widgets\StatsOverviewWidget\Stat;
 
 class PesananStats extends StatsOverviewWidget
 {
+    public static function canView(): bool
+    {
+        return (bool) auth()->user()?->can('pesanan.lihat');
+    }
+
     protected static ?int $sort = 0;
 
     protected ?string $heading = 'Pesanan';

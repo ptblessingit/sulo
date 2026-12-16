@@ -22,6 +22,7 @@ class StokActions
     {
         return Action::make('stok_masuk')->label('Stok masuk')->icon(Heroicon::OutlinedArrowDownTray)->color('success')
             ->visible(fn (BahanBaku $record) => $record->lacak_stok)
+            ->authorize(fn () => (bool) auth()->user()?->can('stok.catat'))
             ->modalHeading(fn (BahanBaku $record) => "Stok masuk: {$record->nama}")
             ->schema([
                 DatePicker::make('tanggal')->default(now())->required(),
@@ -48,6 +49,7 @@ class StokActions
     {
         return Action::make('penyesuaian')->label('Penyesuaian (stok opname)')->icon(Heroicon::OutlinedClipboardDocumentCheck)->color('gray')
             ->visible(fn (BahanBaku $record) => $record->lacak_stok)
+            ->authorize(fn () => (bool) auth()->user()?->can('stok.catat'))
             ->modalHeading(fn (BahanBaku $record) => "Stok opname: {$record->nama}")
             ->modalDescription(fn (BahanBaku $record) => 'Stok di aplikasi: '.self::angka((float) $record->stok)." {$record->satuan}. Isi jumlah hasil hitung fisik di gudang.")
             ->schema([

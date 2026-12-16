@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\BahanBakus;
 
+use App\Filament\Concerns\DijagaIzin;
 use App\Filament\Resources\BahanBakus\Pages\CreateBahanBaku;
 use App\Filament\Resources\BahanBakus\Pages\EditBahanBaku;
 use App\Filament\Resources\BahanBakus\Pages\ListBahanBakus;
@@ -16,6 +17,8 @@ use Filament\Tables\Table;
 
 class BahanBakuResource extends Resource
 {
+    use DijagaIzin;
+
     protected static ?string $model = BahanBaku::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCube;
@@ -75,5 +78,15 @@ class BahanBakuResource extends Resource
             'create' => CreateBahanBaku::route('/create'),
             'edit' => EditBahanBaku::route('/{record}/edit'),
         ];
+    }
+
+    protected static function izinLihat(): string
+    {
+        return 'produksi.lihat';
+    }
+
+    protected static function izinKelola(): string
+    {
+        return 'produksi.kelola';
     }
 }

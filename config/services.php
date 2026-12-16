@@ -35,4 +35,10 @@ return [
         ],
     ],
 
+    // API baca saja di SIGET untuk menyalin data organisasi (lihat SumberOrganisasi).
+    'siget' => [
+        'url' => env('SIGET_API_URL'),
+        'token' => env('SIGET_API_TOKEN'),
+    ],
+
 ];

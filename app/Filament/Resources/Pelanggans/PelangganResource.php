@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Pelanggans;
 
+use App\Filament\Concerns\DijagaIzin;
 use App\Filament\Resources\Pelanggans\Pages\CreatePelanggan;
 use App\Filament\Resources\Pelanggans\Pages\EditPelanggan;
 use App\Filament\Resources\Pelanggans\Pages\ListPelanggans;
@@ -16,6 +17,8 @@ use Filament\Tables\Table;
 
 class PelangganResource extends Resource
 {
+    use DijagaIzin;
+
     protected static ?string $model = Pelanggan::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUserGroup;
@@ -58,5 +61,15 @@ class PelangganResource extends Resource
             'create' => CreatePelanggan::route('/create'),
             'edit' => EditPelanggan::route('/{record}/edit'),
         ];
+    }
+
+    protected static function izinLihat(): string
+    {
+        return 'pesanan.lihat';
+    }
+
+    protected static function izinKelola(): string
+    {
+        return 'pesanan.catat';
     }
 }

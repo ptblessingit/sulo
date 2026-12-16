@@ -7,6 +7,7 @@ use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -49,9 +50,24 @@ class User extends Authenticatable implements FilamentUser
         ];
     }
 
-    /** Semua akun di aplikasi ini adalah staf SULO; akun dibuat lewat `php artisan make:filament-user`. */
+    public function peran(): BelongsToMany
+    {
+        return $this->belongsToMany(Peran::class, 'peran_pengguna', 'user_id', 'peran_id')->withTimestamps();
+    }
+
+    public function punyaPeran(string $kode): bool
+    {
+        return $this->peran->contains('kode', $kode);
+    }
+
+    public function punyaIzin(string $izin): bool
+    {
+        return $this->peran->contains(fn (Peran $p) => $p->punyaIzin($izin));
+    }
+
+    /** Hanya akun yang sudah diberi minimal satu peran yang bisa masuk. */
     public function canAccessPanel(Panel $panel): bool
     {
-        return true;
+        return $this->peran()->exists();
     }
 }

@@ -16,6 +16,11 @@ class HppChart extends ChartWidget
 
     protected ?string $maxHeight = '320px';
 
+    public static function canView(): bool
+    {
+        return (bool) auth()->user()?->can('hpp.lihat');
+    }
+
     protected function getData(): array
     {
         $calc = app(HppCalculator::class);

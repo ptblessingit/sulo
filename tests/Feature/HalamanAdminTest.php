@@ -22,7 +22,7 @@ class HalamanAdminTest extends TestCase
     {
         parent::setUp();
         $this->seed(ContohDataSeeder::class);
-        $this->actingAs(User::factory()->create());
+        $this->actingAs(User::factory()->peran('admin')->create());
     }
 
     public function test_semua_halaman_terbuka(): void
@@ -30,7 +30,8 @@ class HalamanAdminTest extends TestCase
         $j = JenisStola::first();
         foreach (['/admin', '/admin/kalkulator', '/admin/laporan', '/admin/pengaturan', '/admin/bahan-baku', '/admin/bahan-baku/create',
             '/admin/jenis-stola', "/admin/jenis-stola/{$j->id}/edit", '/admin/proses-produksi', '/admin/biaya-overhead',
-            '/admin/mesin', '/admin/strategi-margin', '/admin/perhitungan'] as $url) {
+            '/admin/mesin', '/admin/strategi-margin', '/admin/perhitungan',
+            '/admin/pengguna', '/admin/pengguna/create', '/admin/peran', '/admin/peran/1/edit', '/admin/organisasi'] as $url) {
             $this->get($url)->assertOk();
         }
     }

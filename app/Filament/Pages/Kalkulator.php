@@ -28,6 +28,11 @@ class Kalkulator extends Page
 
     protected static ?int $navigationSort = 1;
 
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->can('hpp.hitung');
+    }
+
     /** @var array<string, mixed> */
     public ?array $data = [];
 

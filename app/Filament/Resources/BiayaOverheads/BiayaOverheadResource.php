@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\BiayaOverheads;
 
+use App\Filament\Concerns\DijagaIzin;
 use App\Filament\Resources\BiayaOverheads\Pages\CreateBiayaOverhead;
 use App\Filament\Resources\BiayaOverheads\Pages\EditBiayaOverhead;
 use App\Filament\Resources\BiayaOverheads\Pages\ListBiayaOverheads;
@@ -16,6 +17,8 @@ use Filament\Tables\Table;
 
 class BiayaOverheadResource extends Resource
 {
+    use DijagaIzin;
+
     protected static ?string $model = BiayaOverhead::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBuildingOffice;
@@ -58,5 +61,15 @@ class BiayaOverheadResource extends Resource
             'create' => CreateBiayaOverhead::route('/create'),
             'edit' => EditBiayaOverhead::route('/{record}/edit'),
         ];
+    }
+
+    protected static function izinLihat(): string
+    {
+        return 'produksi.lihat';
+    }
+
+    protected static function izinKelola(): string
+    {
+        return 'produksi.kelola';
     }
 }

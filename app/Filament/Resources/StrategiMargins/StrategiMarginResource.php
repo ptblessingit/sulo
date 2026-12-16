@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\StrategiMargins;
 
+use App\Filament\Concerns\DijagaIzin;
 use App\Filament\Resources\StrategiMargins\Pages\CreateStrategiMargin;
 use App\Filament\Resources\StrategiMargins\Pages\EditStrategiMargin;
 use App\Filament\Resources\StrategiMargins\Pages\ListStrategiMargins;
@@ -16,6 +17,8 @@ use Filament\Tables\Table;
 
 class StrategiMarginResource extends Resource
 {
+    use DijagaIzin;
+
     protected static ?string $model = StrategiMargin::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedReceiptPercent;
@@ -58,5 +61,15 @@ class StrategiMarginResource extends Resource
             'create' => CreateStrategiMargin::route('/create'),
             'edit' => EditStrategiMargin::route('/{record}/edit'),
         ];
+    }
+
+    protected static function izinLihat(): string
+    {
+        return 'produksi.lihat';
+    }
+
+    protected static function izinKelola(): string
+    {
+        return 'margin.kelola';
     }
 }

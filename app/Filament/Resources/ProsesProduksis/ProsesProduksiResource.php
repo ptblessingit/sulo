@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ProsesProduksis;
 
+use App\Filament\Concerns\DijagaIzin;
 use App\Filament\Resources\ProsesProduksis\Pages\CreateProsesProduksi;
 use App\Filament\Resources\ProsesProduksis\Pages\EditProsesProduksi;
 use App\Filament\Resources\ProsesProduksis\Pages\ListProsesProduksis;
@@ -16,6 +17,8 @@ use Filament\Tables\Table;
 
 class ProsesProduksiResource extends Resource
 {
+    use DijagaIzin;
+
     protected static ?string $model = ProsesProduksi::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedWrenchScrewdriver;
@@ -58,5 +61,15 @@ class ProsesProduksiResource extends Resource
             'create' => CreateProsesProduksi::route('/create'),
             'edit' => EditProsesProduksi::route('/{record}/edit'),
         ];
+    }
+
+    protected static function izinLihat(): string
+    {
+        return 'produksi.lihat';
+    }
+
+    protected static function izinKelola(): string
+    {
+        return 'produksi.kelola';
     }
 }

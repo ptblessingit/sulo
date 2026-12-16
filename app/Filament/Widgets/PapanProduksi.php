@@ -8,6 +8,11 @@ use Filament\Widgets\Widget;
 
 class PapanProduksi extends Widget
 {
+    public static function canView(): bool
+    {
+        return (bool) auth()->user()?->can('pesanan.lihat');
+    }
+
     protected static ?int $sort = 1;
 
     protected int|string|array $columnSpan = 'full';

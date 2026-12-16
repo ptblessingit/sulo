@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Pesanans;
 
+use App\Filament\Concerns\DijagaIzin;
 use App\Filament\Resources\Pesanans\Pages\CreatePesanan;
 use App\Filament\Resources\Pesanans\Pages\EditPesanan;
 use App\Filament\Resources\Pesanans\Pages\ListPesanans;
@@ -16,6 +17,8 @@ use Filament\Tables\Table;
 
 class PesananResource extends Resource
 {
+    use DijagaIzin;
+
     protected static ?string $model = Pesanan::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShoppingBag;
@@ -70,5 +73,15 @@ class PesananResource extends Resource
             'create' => CreatePesanan::route('/create'),
             'edit' => EditPesanan::route('/{record}/edit'),
         ];
+    }
+
+    protected static function izinLihat(): string
+    {
+        return 'pesanan.lihat';
+    }
+
+    protected static function izinKelola(): string
+    {
+        return 'pesanan.catat';
     }
 }

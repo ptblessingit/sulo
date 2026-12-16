@@ -16,7 +16,7 @@ class StokMenipis extends TableWidget
 
     public static function canView(): bool
     {
-        return BahanBaku::menipis()->exists();
+        return (bool) auth()->user()?->can('produksi.lihat') && BahanBaku::menipis()->exists();
     }
 
     public function table(Table $table): Table

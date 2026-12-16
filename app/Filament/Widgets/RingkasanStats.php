@@ -15,6 +15,11 @@ class RingkasanStats extends StatsOverviewWidget
 {
     protected static ?int $sort = 4;
 
+    public static function canView(): bool
+    {
+        return (bool) auth()->user()?->can('hpp.lihat');
+    }
+
     protected function getStats(): array
     {
         $calc = app(HppCalculator::class);

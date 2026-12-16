@@ -25,6 +25,11 @@ class Laporan extends Page
 
     protected static ?string $title = 'Laporan dan analisis';
 
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->can('laporan.lihat');
+    }
+
     public ?array $data = [];
 
     public function mount(): void

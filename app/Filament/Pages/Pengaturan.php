@@ -28,6 +28,11 @@ class Pengaturan extends Page
 
     protected static ?string $title = 'Pengaturan';
 
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->can('pengaturan.kelola');
+    }
+
     public ?array $data = [];
 
     public function mount(): void
