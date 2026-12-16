@@ -28,7 +28,8 @@ final class Izin
                 'laporan.lihat' => 'Melihat dan mengekspor laporan',
             ],
             'Katalog dan pesanan' => [
-                'katalog.kelola' => 'Mengelola katalog dan edisi terbitan',
+                'katalog.kelola' => 'Mengelola terbitan dan edisi, membuka dan menutup pemesanan edisi',
+                'harga_terbitan.kelola' => 'Menetapkan harga edisi terbitan dan kelas harga jemaat (Kota/Desa)',
                 'pesanan.lihat' => 'Melihat pesanan, pelanggan, langganan, dan surat penawaran',
                 'pesanan.catat' => 'Mencatat dan mengubah pesanan dan pelanggan',
                 'pesanan.verifikasi' => 'Memverifikasi atau mengonfirmasi pesanan',
@@ -64,6 +65,14 @@ final class Izin
         return array_merge(...array_map('array_keys', array_values(self::katalog())));
     }
 
+    /** Melihat katalog terbitan, edisi, dan kelas harga. */
+    public static function bolehLihatTerbitan(): bool
+    {
+        $u = auth()->user();
+
+        return (bool) ($u?->can('pesanan.lihat') || $u?->can('katalog.kelola') || $u?->can('harga_terbitan.kelola'));
+    }
+
     public static function dikenal(string $izin): bool
     {
         return in_array($izin, self::semua(), true);
@@ -95,7 +104,7 @@ final class Izin
                 'nama' => 'Pimpinan',
                 'keterangan' => 'Melihat semua data, menetapkan margin, mengunci, membuka kunci, dan membatalkan pesanan, membatalkan pengiriman.',
                 'semua_izin' => false,
-                'izin' => [...$lihat, 'margin.kelola', 'hpp.hapus', 'pesanan.kunci', 'pesanan.buka_kunci', 'pesanan.batal', 'pengiriman.batal'],
+                'izin' => [...$lihat, 'margin.kelola', 'hpp.hapus', 'pesanan.kunci', 'pesanan.buka_kunci', 'pesanan.batal', 'pengiriman.batal', 'harga_terbitan.kelola'],
             ],
             'petugas_pesanan' => [
                 'nama' => 'Petugas Pesanan',
@@ -107,7 +116,7 @@ final class Izin
                 'nama' => 'Keuangan',
                 'keterangan' => 'Invoice dan pembayaran; melihat pesanan dan HPP.',
                 'semua_izin' => false,
-                'izin' => ['invoice.lihat', 'invoice.buat', 'pembayaran.catat', 'pesanan.lihat', 'hpp.lihat', 'laporan.lihat', 'organisasi.lihat'],
+                'izin' => ['invoice.lihat', 'invoice.buat', 'pembayaran.catat', 'pesanan.lihat', 'hpp.lihat', 'laporan.lihat', 'organisasi.lihat', 'harga_terbitan.kelola'],
             ],
             'petugas_pengiriman' => [
                 'nama' => 'Petugas Gudang & Pengiriman',

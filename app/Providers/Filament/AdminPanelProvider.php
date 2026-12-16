@@ -29,7 +29,7 @@ class AdminPanelProvider extends PanelProvider
             ->login()
             ->profile(isSimple: false)
             ->brandName('SULO')
-            ->navigationGroups(['Pesanan', 'Analisis', 'Master data', 'Administrasi'])
+            ->navigationGroups(['Pesanan', 'Terbitan & Distribusi', 'Analisis', 'Master data', 'Administrasi'])
             ->colors([
                 'primary' => collect([
                     50 => '#F7EDEF', 100 => '#F3E1E3', 200 => '#E5C9D0', 300 => '#D4A3AE', 400 => '#C47A8D', 500 => '#9D3D5A',
