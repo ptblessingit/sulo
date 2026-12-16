@@ -42,15 +42,19 @@ class OrganisasiResource extends Resource
             ->defaultSort('nama')
             ->columns([
                 TextColumn::make('kode')->searchable()->sortable()->placeholder('–'),
-                TextColumn::make('nama')->searchable()->sortable(),
-                TextColumn::make('jenis')->badge()->sortable(),
+                TextColumn::make('nama')->searchable()->sortable()->description(fn (Organisasi $r) => $r->nama_singkat),
+                TextColumn::make('jenis')->badge()->sortable()->formatStateUsing(fn (Organisasi $r) => $r->jenis_nama ?: $r->jenis),
                 TextColumn::make('induk.nama')->label('Induk')->placeholder('–')->searchable(),
-                IconColumn::make('aktif')->boolean(),
+                TextColumn::make('alamat.kabupaten')->label('Alamat')->placeholder('belum ada')
+                    ->description(fn (Organisasi $r) => $r->alamat ? str($r->alamat->lengkap)->limit(60) : null)->toggleable(),
+                TextColumn::make('urutan')->sortable()->alignEnd()->placeholder('–')->toggleable(isToggledHiddenByDefault: true),
+                IconColumn::make('aktif')->boolean()->tooltip(fn (Organisasi $r) => $r->status),
                 TextColumn::make('siget_id')->label('ID SIGET')->color('gray')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('disinkron_pada')->label('Disinkronkan')->since()->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                SelectFilter::make('jenis')->options(fn () => Organisasi::query()->distinct()->orderBy('jenis')->pluck('jenis', 'jenis')->all()),
+                SelectFilter::make('jenis')->options(fn () => Organisasi::query()->distinct()->orderBy('jenis')->get(['jenis', 'jenis_nama'])
+                    ->mapWithKeys(fn ($o) => [$o->jenis => $o->jenis_nama ?: $o->jenis])->all()),
                 SelectFilter::make('induk_id')->label('Induk')->relationship('induk', 'nama')->searchable(),
                 TernaryFilter::make('aktif')->default(true),
             ]);

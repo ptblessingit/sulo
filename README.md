@@ -33,10 +33,10 @@ Pemulihan dari server: `php artisan sulo:beri-peran email@contoh.id admin`.
 
 ## Sinkronisasi organisasi dari SIGET
 
-SIGET tetap sumber data organisasi. SULO menyimpan salinan (`siget_id`, kode, nama, jenis, induk, aktif) dan tidak pernah menghapusnya: organisasi yang hilang dari SIGET hanya dinonaktifkan supaya pesanan lama tetap punya rujukan.
+SIGET tetap sumber data organisasi dan alamatnya. SULO menyimpan salinan organisasi (`siget_id` berupa UUID SIGET, kode, nama, nama singkat, jenis, induk, urutan resmi, status, aktif) dan alamatnya (menu Organisasi, kolom Alamat). Organisasi tidak pernah dihapus: yang hilang dari SIGET hanya dinonaktifkan supaya pesanan lama tetap punya rujukan. Alamat yang hilang dari SIGET ikut dihapus dari salinan.
 
 - Dari berkas: menu Administrasi → Organisasi → *Sinkronkan dari berkas*, atau `php artisan sulo:sinkron-organisasi path/ke/berkas.csv`. CSV (koma atau titik koma) atau JSON berisi **semua** organisasi dengan kolom `siget_id, kode, nama, jenis, induk_siget_id, aktif` (nama kolom SIGET `id, code, name, type, parent_id, is_active` juga diterima).
-- Dari API: isi `SIGET_API_URL` dan `SIGET_API_TOKEN` di `.env`, lalu `php artisan sulo:sinkron-organisasi` atau tombol *Sinkronkan dari SIGET*. SULO memanggil `GET {SIGET_API_URL}/organisasi` dengan token Bearer dan menerima JSON berupa daftar atau `{"data": [...]}`. Endpoint ini belum ada di SIGET.
+- Dari API (disarankan): isi `SIGET_API_URL=https://ALAMAT-SIGET/api/sulo` dan `SIGET_API_TOKEN` (sama dengan `SULO_API_TOKEN` di `.env` SIGET), lalu `php artisan sulo:sinkron-organisasi` atau tombol *Sinkronkan dari SIGET*. SULO memanggil `GET {SIGET_API_URL}/organisasi` lalu `GET {SIGET_API_URL}/organisasi/alamat` dengan token Bearer.
 - Satu baris salah membatalkan seluruh sinkronisasi. Bila lebih dari 20% organisasi aktif akan dinonaktifkan, sinkronisasi berhenti dan minta konfirmasi (`--paksa`).
 
 ## Rumus

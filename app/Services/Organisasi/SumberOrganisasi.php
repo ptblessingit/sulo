@@ -5,7 +5,8 @@ namespace App\Services\Organisasi;
 use Illuminate\Support\Facades\Http;
 
 /**
- * Membaca daftar organisasi dari berkas ekspor SIGET (CSV atau JSON) atau dari API SIGET.
+ * Membaca daftar organisasi dari berkas ekspor SIGET (CSV atau JSON) atau dari API SIGET
+ * (`{SIGET_API_URL}/organisasi` dan `/organisasi/alamat`, mis. SIGET_API_URL=https://siget.example/api/sulo).
  *
  * Kolom yang dipakai: siget_id (atau id), kode, nama, jenis, induk_siget_id (atau parent_id), aktif.
  * JSON boleh berupa daftar langsung atau objek dengan kunci `data`.
@@ -30,6 +31,18 @@ class SumberOrganisasi
     /** @return list<array<string, mixed>> */
     public function dariApi(): array
     {
+        return $this->ambilApi('/organisasi');
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function alamatDariApi(): array
+    {
+        return $this->ambilApi('/organisasi/alamat');
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function ambilApi(string $path): array
+    {
         $url = config('services.siget.url');
         if (blank($url)) {
             throw new SinkronOrganisasiGagal(['Alamat API SIGET belum diatur (SIGET_API_URL di .env).']);
@@ -38,7 +51,7 @@ class SumberOrganisasi
         $respons = Http::acceptJson()
             ->withToken((string) config('services.siget.token'))
             ->timeout(30)
-            ->get(rtrim($url, '/').'/organisasi');
+            ->get(rtrim($url, '/').$path);
 
         if ($respons->failed()) {
             throw new SinkronOrganisasiGagal(["API SIGET menjawab dengan status {$respons->status()}."]);

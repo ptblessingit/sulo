@@ -2,9 +2,11 @@
 
 namespace App\Services\Organisasi;
 
+use App\Models\AlamatOrganisasi;
 use App\Models\Organisasi;
 use App\Models\SinkronOrganisasi;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -24,11 +26,18 @@ class SinkronOrganisasiService
     private const ALIAS = [
         'siget_id' => ['siget_id', 'id'],
         'kode' => ['kode', 'code'],
-        'nama' => ['nama', 'name'],
+        'nama' => ['nama', 'name', 'official_name'],
+        'nama_singkat' => ['nama_singkat', 'short_name'],
         'jenis' => ['jenis', 'type', 'organization_type'],
+        'jenis_nama' => ['jenis_nama', 'type_name'],
         'induk_siget_id' => ['induk_siget_id', 'parent_id'],
+        'urutan' => ['urutan', 'sort_order'],
+        'status' => ['status'],
         'aktif' => ['aktif', 'is_active', 'active'],
     ];
+
+    /** Kolom alamat dari API SIGET (`/organisasi/alamat`). */
+    private const KOLOM_ALAMAT = ['nama_penerima', 'telepon', 'alamat', 'desa', 'kecamatan', 'kabupaten', 'provinsi', 'kode_pos', 'sumber'];
 
     /**
      * @param  iterable<array<string, mixed>>  $baris
@@ -45,7 +54,7 @@ class SinkronOrganisasiService
             $baru = $diubah = 0;
 
             foreach ($data as $id => $d) {
-                $nilai = ['kode' => $d['kode'], 'nama' => $d['nama'], 'jenis' => $d['jenis'], 'induk_siget_id' => $d['induk_siget_id'], 'aktif' => $d['aktif']];
+                $nilai = collect($d)->only(['kode', 'nama', 'nama_singkat', 'jenis', 'jenis_nama', 'induk_siget_id', 'urutan', 'status', 'aktif'])->all();
                 $org = $ada->get($id);
                 if (! $org) {
                     $ada[$id] = Organisasi::create(['siget_id' => $id, ...$nilai, 'disinkron_pada' => $now]);
@@ -108,8 +117,8 @@ class SinkronOrganisasiService
         foreach ($baris as $mentah) {
             $no++;
             $b = $this->normalkan((array) $mentah);
-            $id = filter_var($b['siget_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-            $induk = blank($b['induk_siget_id']) ? null : filter_var($b['induk_siget_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            $id = $this->idSiget($b['siget_id']);
+            $induk = blank($b['induk_siget_id']) ? null : $this->idSiget($b['induk_siget_id']);
 
             if ($id === false) {
                 $galat[] = "Baris {$no}: id organisasi SIGET tidak valid.";
@@ -133,12 +142,23 @@ class SinkronOrganisasiService
                 $galat[] = "Baris {$no} (id {$id}): organisasi tidak bisa menjadi induk dirinya sendiri.";
             }
 
+            $urutan = blank($b['urutan']) ? null : filter_var($b['urutan'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+            if ($urutan === false) {
+                $galat[] = "Baris {$no} (id {$id}): urutan tidak valid.";
+            }
+            $status = blank($b['status']) ? null : mb_strtolower(trim((string) $b['status']));
+
             $data[$id] = [
                 'kode' => blank($b['kode']) ? null : trim((string) $b['kode']),
                 'nama' => trim((string) $b['nama']),
+                'nama_singkat' => blank($b['nama_singkat']) ? null : trim((string) $b['nama_singkat']),
                 'jenis' => mb_strtolower(trim((string) $b['jenis'])),
+                'jenis_nama' => blank($b['jenis_nama']) ? null : trim((string) $b['jenis_nama']),
                 'induk_siget_id' => $induk ?: null,
-                'aktif' => blank($b['aktif']) ? true : filter_var($b['aktif'], FILTER_VALIDATE_BOOL),
+                'urutan' => $urutan === false ? null : $urutan,
+                'status' => $status,
+                // Bila SIGET tidak mengirim `aktif`, status 'active' yang menentukan.
+                'aktif' => ! blank($b['aktif']) ? filter_var($b['aktif'], FILTER_VALIDATE_BOOL) : ($status === null || $status === 'active'),
             ];
         }
 
@@ -156,6 +176,68 @@ class SinkronOrganisasiService
         }
 
         return $data;
+    }
+
+    /** Id organisasi SIGET: UUID (atau angka pada data lama). False bila tidak valid. */
+    private function idSiget(mixed $nilai): string|false
+    {
+        $nilai = trim((string) $nilai);
+
+        return preg_match('/^[A-Za-z0-9-]{1,64}$/', $nilai) ? $nilai : false;
+    }
+
+    /**
+     * Menyalin alamat organisasi dari SIGET. Masukan adalah daftar LENGKAP:
+     * alamat organisasi yang tidak ada lagi di daftar dihapus dari salinan.
+     * Organisasi harus sudah disinkronkan lebih dulu.
+     *
+     * @param  iterable<array<string, mixed>>  $baris
+     *
+     * @throws SinkronOrganisasiGagal
+     */
+    public function jalankanAlamat(iterable $baris, ?SinkronOrganisasi $catatan = null): int
+    {
+        $organisasi = Organisasi::pluck('id', 'siget_id');
+        $data = [];
+        $galat = [];
+        $no = 0;
+
+        foreach ($baris as $mentah) {
+            $no++;
+            $b = array_change_key_case((array) $mentah);
+            $id = $this->idSiget($b['siget_id'] ?? $b['organization_id'] ?? '');
+            if ($id === false) {
+                $galat[] = "Alamat baris {$no}: id organisasi SIGET tidak valid.";
+
+                continue;
+            }
+            if (! isset($organisasi[$id])) {
+                $galat[] = "Alamat baris {$no}: organisasi {$id} belum ada di SULO. Sinkronkan organisasi lebih dulu.";
+
+                continue;
+            }
+            $nilai = [];
+            foreach (self::KOLOM_ALAMAT as $k) {
+                $nilai[$k] = blank($b[$k] ?? null) ? null : trim((string) $b[$k]);
+            }
+            $nilai['diperbarui_siget_pada'] = blank($b['diperbarui_pada'] ?? null) ? null : Carbon::parse($b['diperbarui_pada']);
+            $data[$organisasi[$id]] = $nilai;
+        }
+
+        if ($galat) {
+            throw new SinkronOrganisasiGagal($galat);
+        }
+
+        return DB::transaction(function () use ($data, $catatan) {
+            $now = now();
+            foreach ($data as $organisasiId => $nilai) {
+                AlamatOrganisasi::updateOrCreate(['organisasi_id' => $organisasiId], [...$nilai, 'disinkron_pada' => $now]);
+            }
+            AlamatOrganisasi::whereNotIn('organisasi_id', array_keys($data))->delete();
+            $catatan?->update(['jumlah_alamat' => count($data)]);
+
+            return count($data);
+        });
     }
 
     /** @return array<string, mixed> */

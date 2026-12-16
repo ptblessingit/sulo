@@ -38,7 +38,8 @@ class ListOrganisasi extends ListRecords
             Action::make('sinkronApi')->label('Sinkronkan dari SIGET')->icon(Heroicon::OutlinedArrowPath)
                 ->visible(fn () => $boleh() && filled(config('services.siget.url')))
                 ->schema([$paksa])
-                ->action(fn (array $data, SumberOrganisasi $sumber) => $this->sinkron(fn () => $sumber->dariApi(), 'api', (bool) ($data['paksa'] ?? false))),
+                ->modalDescription('Menyalin semua organisasi dan alamatnya dari SIGET.')
+                ->action(fn (array $data, SumberOrganisasi $sumber) => $this->sinkron(fn () => $sumber->dariApi(), 'api', (bool) ($data['paksa'] ?? false), fn () => $sumber->alamatDariApi())),
             Action::make('sinkronBerkas')->label('Sinkronkan dari berkas')->icon(Heroicon::OutlinedArrowUpTray)
                 ->color(filled(config('services.siget.url')) ? 'gray' : 'primary')
                 ->visible($boleh)
@@ -60,23 +61,38 @@ class ListOrganisasi extends ListRecords
         ];
     }
 
-    private function sinkron(callable $baca, string $sumber, bool $paksa): void
+    private function sinkron(callable $baca, string $sumber, bool $paksa, ?callable $bacaAlamat = null): void
     {
         abort_unless(auth()->user()?->can('organisasi.sinkron'), 403);
+        $layanan = app(SinkronOrganisasiService::class);
 
         try {
-            $hasil = app(SinkronOrganisasiService::class)->jalankan($baca(), $sumber, auth()->user(), $paksa);
+            $hasil = $layanan->jalankan($baca(), $sumber, auth()->user(), $paksa);
         } catch (SinkronOrganisasiGagal $e) {
-            Notification::make()->danger()->persistent()
-                ->title('Sinkronisasi dibatalkan, tidak ada yang diubah')
-                ->body(implode("\n", array_slice($e->galat, 0, 10)).(count($e->galat) > 10 ? "\n… dan ".(count($e->galat) - 10).' masalah lain.' : ''))
-                ->send();
+            $this->gagal('Sinkronisasi dibatalkan, tidak ada yang diubah', $e);
 
             return;
         }
 
-        Notification::make()->success()->title('Data organisasi diperbarui')
-            ->body("{$hasil->jumlah_baris} dibaca, {$hasil->jumlah_baru} baru, {$hasil->jumlah_diubah} diubah, {$hasil->jumlah_dinonaktifkan} dinonaktifkan.")
+        $ringkas = "{$hasil->jumlah_baris} dibaca, {$hasil->jumlah_baru} baru, {$hasil->jumlah_diubah} diubah, {$hasil->jumlah_dinonaktifkan} dinonaktifkan.";
+
+        if ($bacaAlamat) {
+            try {
+                $ringkas .= ' Alamat: '.$layanan->jalankanAlamat($bacaAlamat(), $hasil).' organisasi.';
+            } catch (SinkronOrganisasiGagal $e) {
+                $this->gagal('Organisasi diperbarui, tetapi alamat gagal disalin', $e);
+
+                return;
+            }
+        }
+
+        Notification::make()->success()->title('Data organisasi diperbarui')->body($ringkas)->send();
+    }
+
+    private function gagal(string $judul, SinkronOrganisasiGagal $e): void
+    {
+        Notification::make()->danger()->persistent()->title($judul)
+            ->body(implode("\n", array_slice($e->galat, 0, 10)).(count($e->galat) > 10 ? "\n… dan ".(count($e->galat) - 10).' masalah lain.' : ''))
             ->send();
     }
 }

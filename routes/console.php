@@ -12,9 +12,9 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Artisan::command('sulo:sinkron-organisasi {berkas? : Berkas ekspor SIGET (CSV/JSON); kosongkan untuk memakai API SIGET} {--paksa : Lanjutkan walau banyak organisasi akan dinonaktifkan}', function (SinkronOrganisasiService $sinkron, SumberOrganisasi $sumber) {
+Artisan::command('sulo:sinkron-organisasi {berkas? : Berkas ekspor SIGET (CSV/JSON); kosongkan untuk memakai API SIGET (organisasi dan alamat)} {--paksa : Lanjutkan walau banyak organisasi akan dinonaktifkan}', function (SinkronOrganisasiService $sinkron, SumberOrganisasi $sumber) {
+    $berkas = $this->argument('berkas');
     try {
-        $berkas = $this->argument('berkas');
         $baris = $berkas ? $sumber->dariBerkas($berkas) : $sumber->dariApi();
         $hasil = $sinkron->jalankan($baris, $berkas ? 'berkas: '.basename($berkas) : 'api', paksa: (bool) $this->option('paksa'));
     } catch (SinkronOrganisasiGagal $e) {
@@ -25,7 +25,21 @@ Artisan::command('sulo:sinkron-organisasi {berkas? : Berkas ekspor SIGET (CSV/JS
         return 1;
     }
 
-    $this->info("Selesai: {$hasil->jumlah_baris} organisasi dibaca, {$hasil->jumlah_baru} baru, {$hasil->jumlah_diubah} diubah, {$hasil->jumlah_dinonaktifkan} dinonaktifkan.");
+    $this->info("Organisasi: {$hasil->jumlah_baris} dibaca, {$hasil->jumlah_baru} baru, {$hasil->jumlah_diubah} diubah, {$hasil->jumlah_dinonaktifkan} dinonaktifkan.");
+
+    if (! $berkas) {
+        try {
+            $jumlah = $sinkron->jalankanAlamat($sumber->alamatDariApi(), $hasil);
+        } catch (SinkronOrganisasiGagal $e) {
+            $this->warn('Organisasi sudah diperbarui, tetapi alamat gagal disalin:');
+            foreach ($e->galat as $g) {
+                $this->error($g);
+            }
+
+            return 1;
+        }
+        $this->info("Alamat: {$jumlah} organisasi punya alamat.");
+    }
 
     return 0;
 })->purpose('Menyalin data organisasi dari SIGET');
