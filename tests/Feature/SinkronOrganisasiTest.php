@@ -23,9 +23,9 @@ class SinkronOrganisasiTest extends TestCase
     private function contoh(): array
     {
         return [
-            ['siget_id' => 1, 'kode' => 'W1', 'nama' => 'Wilayah 1', 'jenis' => 'Wilayah', 'induk_siget_id' => null],
-            ['siget_id' => 3, 'kode' => 'J-PS', 'nama' => "Jemaat Pao Singki'", 'jenis' => 'jemaat', 'induk_siget_id' => 2],
-            ['siget_id' => 2, 'kode' => 'K-01', 'nama' => 'Klasis Rantepao', 'jenis' => 'klasis', 'induk_siget_id' => 1],
+            ['uid' => 1, 'kode' => 'W1', 'nama' => 'Wilayah 1', 'jenis' => 'Wilayah', 'induk_uid' => null],
+            ['uid' => 3, 'kode' => 'J-PS', 'nama' => "Jemaat Pao Singki'", 'jenis' => 'jemaat', 'induk_uid' => 2],
+            ['uid' => 2, 'kode' => 'K-01', 'nama' => 'Klasis Rantepao', 'jenis' => 'klasis', 'induk_uid' => 1],
         ];
     }
 
@@ -39,16 +39,16 @@ class SinkronOrganisasiTest extends TestCase
         $hasil = $this->sinkron($this->contoh());
 
         $this->assertSame([3, 3, 0, 0], [$hasil->jumlah_baris, $hasil->jumlah_baru, $hasil->jumlah_diubah, $hasil->jumlah_dinonaktifkan]);
-        $jemaat = Organisasi::where('siget_id', 3)->first();
+        $jemaat = Organisasi::where('uid', 3)->first();
         $this->assertSame('Klasis Rantepao', $jemaat->induk->nama);
         $this->assertSame('Wilayah 1', $jemaat->induk->induk->nama);
-        $this->assertSame('wilayah', Organisasi::where('siget_id', 1)->value('jenis'));
+        $this->assertSame('wilayah', Organisasi::where('uid', 1)->value('jenis'));
     }
 
     public function test_sinkron_ulang_memperbarui_dan_menonaktifkan_yang_hilang(): void
     {
         $this->sinkron($this->contoh());
-        $idLokalJemaat = Organisasi::where('siget_id', 3)->value('id');
+        $idLokalJemaat = Organisasi::where('uid', 3)->value('id');
 
         $baru = $this->contoh();
         $baru[2]['nama'] = 'Klasis Rantepao Utara';
@@ -56,21 +56,21 @@ class SinkronOrganisasiTest extends TestCase
         $hasil = $this->sinkron(array_values($baru));
 
         $this->assertSame([0, 1, 1], [$hasil->jumlah_baru, $hasil->jumlah_diubah, $hasil->jumlah_dinonaktifkan]);
-        $this->assertSame('Klasis Rantepao Utara', Organisasi::where('siget_id', 2)->value('nama'));
+        $this->assertSame('Klasis Rantepao Utara', Organisasi::where('uid', 2)->value('nama'));
         // Tidak dihapus, hanya nonaktif, dan id lokal tetap sama untuk rujukan pesanan lama.
-        $jemaat = Organisasi::where('siget_id', 3)->first();
+        $jemaat = Organisasi::where('uid', 3)->first();
         $this->assertFalse($jemaat->aktif);
         $this->assertSame($idLokalJemaat, $jemaat->id);
 
         // Muncul lagi: aktif kembali.
         $this->sinkron($this->contoh());
-        $this->assertTrue(Organisasi::where('siget_id', 3)->value('aktif'));
+        $this->assertTrue(Organisasi::where('uid', 3)->value('aktif'));
     }
 
     public function test_satu_baris_salah_membatalkan_semuanya(): void
     {
         $baris = $this->contoh();
-        $baris[] = ['siget_id' => 4, 'nama' => '', 'jenis' => 'jemaat', 'induk_siget_id' => 99];
+        $baris[] = ['uid' => 4, 'nama' => '', 'jenis' => 'jemaat', 'induk_uid' => 99];
 
         try {
             $this->sinkron($baris);
@@ -90,9 +90,9 @@ class SinkronOrganisasiTest extends TestCase
 
     public function test_menonaktifkan_banyak_butuh_konfirmasi(): void
     {
-        $banyak = [['siget_id' => 1, 'nama' => 'Wilayah 1', 'jenis' => 'wilayah']];
+        $banyak = [['uid' => 1, 'nama' => 'Wilayah 1', 'jenis' => 'wilayah']];
         foreach (range(10, 59) as $i) {
-            $banyak[] = ['siget_id' => $i, 'nama' => "Jemaat {$i}", 'jenis' => 'jemaat', 'induk_siget_id' => 1];
+            $banyak[] = ['uid' => $i, 'nama' => "Jemaat {$i}", 'jenis' => 'jemaat', 'induk_uid' => 1];
         }
         $this->sinkron($banyak);
 
@@ -115,7 +115,7 @@ class SinkronOrganisasiTest extends TestCase
 
         $this->sinkron(app(SumberOrganisasi::class)->dariBerkas($path));
 
-        $klasis = Organisasi::where('siget_id', 2)->first();
+        $klasis = Organisasi::where('uid', 2)->first();
         $this->assertSame('Klasis; Rantepao', $klasis->nama);
         $this->assertFalse($klasis->aktif);
         $this->assertSame('Wilayah 1', $klasis->induk->nama);
@@ -125,8 +125,9 @@ class SinkronOrganisasiTest extends TestCase
     private function apiSiget(): array
     {
         return [
-            ['siget_id' => self::KLASIS, 'kode' => 'KLS-001', 'nama' => 'Klasis Rantepao', 'nama_singkat' => null, 'jenis' => 'CLASSIS', 'jenis_nama' => 'Klasis', 'induk_siget_id' => null, 'urutan' => 3, 'status' => 'active', 'aktif' => true],
-            ['siget_id' => self::JEMAAT, 'kode' => 'JMT-001', 'nama' => "Jemaat Pao Singki'", 'nama_singkat' => 'Pao Singki', 'jenis' => 'CONGREGATION', 'jenis_nama' => 'Jemaat', 'induk_siget_id' => self::KLASIS, 'urutan' => 1, 'status' => 'inactive', 'aktif' => false],
+            ['uid' => self::KLASIS, 'kode' => 'KLS-001', 'nama' => 'Klasis Rantepao', 'nama_singkat' => null, 'jenis' => 'CLASSIS', 'jenis_nama' => 'Klasis', 'induk_uid' => null, 'urutan' => 3, 'status' => 'active', 'aktif' => true],
+            ['uid' => self::JEMAAT, 'kode' => 'JMT-001', 'nama' => "Jemaat Pao Singki'", 'nama_singkat' => 'Pao Singki', 'jenis' => 'CONGREGATION', 'jenis_nama' => 'Jemaat', 'induk_uid' => self::KLASIS, 'urutan' => 1, 'status' => 'inactive', 'aktif' => false,
+                'simpeg_id' => '4821', 'simpeg_kode' => 'JMT-PS-01', 'simpeg_disinkron_pada' => '2026-12-18T08:00:00+08:00'],
         ];
     }
 
@@ -137,7 +138,7 @@ class SinkronOrganisasiTest extends TestCase
     private function alamatSiget(): array
     {
         return [[
-            'siget_id' => self::JEMAAT, 'nama_penerima' => 'Pdt. Yohanis', 'telepon' => '081234567890', 'alamat' => 'Jl. Pao No. 1',
+            'uid' => self::JEMAAT, 'nama_penerima' => 'Pdt. Yohanis', 'telepon' => '081234567890', 'alamat' => 'Jl. Pao No. 1',
             'desa' => 'Pao', 'kecamatan' => 'Rantepao', 'kabupaten' => 'Toraja Utara', 'provinsi' => 'Sulawesi Selatan',
             'kode_pos' => '91831', 'sumber' => 'MANUAL', 'diperbarui_pada' => '2026-12-01T10:00:00+08:00',
         ]];
@@ -172,13 +173,32 @@ class SinkronOrganisasiTest extends TestCase
 
         $this->artisan('sulo:sinkron-organisasi')->expectsOutputToContain('Alamat: 1')->assertSuccessful();
 
-        $jemaat = Organisasi::where('siget_id', self::JEMAAT)->firstOrFail();
+        $jemaat = Organisasi::where('uid', self::JEMAAT)->firstOrFail();
         $this->assertSame('Klasis Rantepao', $jemaat->induk->nama);
         $this->assertSame(['congregation', 'Jemaat', 'Pao Singki', 1, 'inactive', false],
             [$jemaat->jenis, $jemaat->jenis_nama, $jemaat->nama_singkat, $jemaat->urutan, $jemaat->status, $jemaat->aktif]);
         $this->assertSame('Jl. Pao No. 1, Pao, Rantepao, Toraja Utara, Sulawesi Selatan, 91831', $jemaat->alamat->lengkap);
+        // 10.00 WITA (+08:00) = 02.00 UTC; zona waktu tidak boleh hilang.
+        $this->assertSame('2026-12-01 02:00', $jemaat->alamat->diperbarui_siget_pada->utc()->format('Y-m-d H:i'));
         $this->assertSame(1, SinkronOrganisasi::latest('id')->value('jumlah_alamat'));
         Http::assertSent(fn ($r) => $r->hasHeader('Authorization', 'Bearer rahasia'));
+    }
+
+    public function test_rujukan_simpeg_disimpan_dan_waktunya_tidak_dihitung_sebagai_perubahan(): void
+    {
+        $this->sinkron($this->apiSiget());
+        $jemaat = Organisasi::where('uid', self::JEMAAT)->first();
+        $this->assertSame(['4821', 'JMT-PS-01'], [$jemaat->simpeg_id, $jemaat->simpeg_kode]);
+        $this->assertSame('2026-12-18 00:00:00', $jemaat->simpeg_disinkron_pada->utc()->format('Y-m-d H:i:s'));
+        $this->assertNull(Organisasi::where('uid', self::KLASIS)->value('simpeg_id'));
+
+        $lagi = $this->apiSiget();
+        $lagi[1]['simpeg_disinkron_pada'] = '2026-12-19T08:00:00+08:00';
+        $this->assertSame(0, $this->sinkron($lagi)->jumlah_diubah);
+        $this->assertSame('2026-12-19', Organisasi::where('uid', self::JEMAAT)->first()->simpeg_disinkron_pada->utc()->format('Y-m-d'));
+
+        $lagi[1]['simpeg_id'] = '4822';
+        $this->assertSame(1, $this->sinkron($lagi)->jumlah_diubah);
     }
 
     public function test_alamat_yang_hilang_di_siget_dihapus_dari_salinan(): void
@@ -197,7 +217,7 @@ class SinkronOrganisasiTest extends TestCase
         $this->sinkron($this->apiSiget());
 
         $this->expectException(SinkronOrganisasiGagal::class);
-        app(SinkronOrganisasiService::class)->jalankanAlamat([['siget_id' => '00000000-0000-0000-0000-000000000000', 'alamat' => 'X']]);
+        app(SinkronOrganisasiService::class)->jalankanAlamat([['uid' => '00000000-0000-0000-0000-000000000000', 'alamat' => 'X']]);
     }
 
     public function test_status_menentukan_aktif_bila_kolom_aktif_tidak_dikirim(): void
@@ -205,8 +225,8 @@ class SinkronOrganisasiTest extends TestCase
         $baris = array_map(fn ($b) => collect($b)->except('aktif')->all(), $this->apiSiget());
         $this->sinkron($baris);
 
-        $this->assertTrue(Organisasi::where('siget_id', self::KLASIS)->value('aktif'));
-        $this->assertFalse(Organisasi::where('siget_id', self::JEMAAT)->value('aktif'));
+        $this->assertTrue(Organisasi::where('uid', self::KLASIS)->value('aktif'));
+        $this->assertFalse(Organisasi::where('uid', self::JEMAAT)->value('aktif'));
     }
 
     public function test_perintah_api_tanpa_alamat_gagal_dengan_pesan(): void
@@ -218,7 +238,7 @@ class SinkronOrganisasiTest extends TestCase
     public function test_unggah_berkas_dari_halaman_organisasi(): void
     {
         $this->actingAs(User::factory()->peran('admin')->create());
-        $csv = UploadedFile::fake()->createWithContent('organisasi.csv', "siget_id,kode,nama,jenis,induk_siget_id\n1,W1,Wilayah 1,wilayah,\n2,K-01,Klasis Rantepao,klasis,1\n");
+        $csv = UploadedFile::fake()->createWithContent('organisasi.csv', "uid,kode,nama,jenis,induk_uid\n1,W1,Wilayah 1,wilayah,\n2,K-01,Klasis Rantepao,klasis,1\n");
 
         Livewire::test(ListOrganisasi::class)
             ->callAction('sinkronBerkas', ['berkas' => $csv])

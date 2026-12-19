@@ -41,7 +41,7 @@ class KatalogTerbitanTest extends TestCase
         // Wilayah 1 > Klasis Rantepao > Jemaat Elim > C.K. Elim Atas ; Klasis Makale > Jemaat Sion
         $buat = function (string $kunci, string $nama, string $jenis, ?string $induk = null) {
             $this->org[$kunci] = Organisasi::create([
-                'siget_id' => (string) Str::uuid(), 'kode' => strtoupper($kunci), 'nama' => $nama, 'jenis' => $jenis,
+                'uid' => (string) Str::uuid(), 'kode' => strtoupper($kunci), 'nama' => $nama, 'jenis' => $jenis,
                 'induk_id' => $induk ? $this->org[$induk]->id : null, 'aktif' => true,
             ]);
         };
@@ -100,33 +100,33 @@ class KatalogTerbitanTest extends TestCase
     public function test_kelas_harga_hanya_untuk_jemaat_ck_tk(): void
     {
         $svc = app(CongregationPriceClassAssignmentService::class);
-        $svc->assign($this->org['elim']->siget_id, PublicationPriceClass::City);
-        $svc->assign($this->org['elim']->siget_id, PublicationPriceClass::Village); // menimpa, tetap satu baris
+        $svc->assign($this->org['elim']->uid, PublicationPriceClass::City);
+        $svc->assign($this->org['elim']->uid, PublicationPriceClass::Village); // menimpa, tetap satu baris
         $this->assertSame(1, PublicationCongregationPriceClass::count());
-        $this->assertSame('Kelas Desa', app(CongregationPriceClassResolver::class)->label($this->org['elim']->siget_id));
+        $this->assertSame('Kelas Desa', app(CongregationPriceClassResolver::class)->label($this->org['elim']->uid));
 
         $this->expectException(InvalidCongregationPriceClassAssignmentException::class);
-        $svc->assign($this->org['rantepao']->siget_id, PublicationPriceClass::City);
+        $svc->assign($this->org['rantepao']->uid, PublicationPriceClass::City);
     }
 
     public function test_ck_mengikuti_jemaat_induk(): void
     {
         $svc = app(CongregationPriceClassAssignmentService::class);
-        $ids = [$this->org['ck']->siget_id, $this->org['sion']->siget_id];
+        $ids = [$this->org['ck']->uid, $this->org['sion']->uid];
 
         $h = $svc->assignFromParent($ids);
         $this->assertSame(['ditetapkan' => 0, 'dilewati' => 0, 'tanpa_induk' => 1, 'bukan_cabang' => 1], $h);
 
-        $svc->assign($this->org['elim']->siget_id, PublicationPriceClass::City);
+        $svc->assign($this->org['elim']->uid, PublicationPriceClass::City);
         $this->assertSame(1, $svc->assignFromParent($ids)['ditetapkan']);
-        $this->assertSame(PublicationPriceClass::City, app(CongregationPriceClassResolver::class)->resolve($this->org['ck']->siget_id));
+        $this->assertSame(PublicationPriceClass::City, app(CongregationPriceClassResolver::class)->resolve($this->org['ck']->uid));
     }
 
     public function test_massal_melewati_yang_sudah_ada_kecuali_timpa(): void
     {
         $svc = app(CongregationPriceClassAssignmentService::class);
-        $svc->assign($this->org['elim']->siget_id, PublicationPriceClass::City);
-        $ids = [$this->org['elim']->siget_id, $this->org['sion']->siget_id];
+        $svc->assign($this->org['elim']->uid, PublicationPriceClass::City);
+        $ids = [$this->org['elim']->uid, $this->org['sion']->uid];
 
         $this->assertSame(['ditetapkan' => 1, 'dilewati' => 1], $svc->assignMany($ids, PublicationPriceClass::Village));
         $this->assertSame(PublicationPriceClass::City, $this->org['elim']->kelasHarga()->first()->price_class);
@@ -140,10 +140,10 @@ class KatalogTerbitanTest extends TestCase
         $e = $this->edisi($this->terbitan());
         $svc = app(PublicationEditionService::class);
         $svc->simpanHarga($e, ['CITY' => 60000, 'VILLAGE' => 45000]);
-        app(CongregationPriceClassAssignmentService::class)->assign($this->org['sion']->siget_id, PublicationPriceClass::Village);
+        app(CongregationPriceClassAssignmentService::class)->assign($this->org['sion']->uid, PublicationPriceClass::Village);
 
         $this->assertSame(['kelas' => PublicationPriceClass::Village, 'harga' => 45000],
-            app(CongregationPriceClassResolver::class)->hargaUntuk($this->org['sion']->siget_id, $e->fresh()));
+            app(CongregationPriceClassResolver::class)->hargaUntuk($this->org['sion']->uid, $e->fresh()));
 
         $svc->simpanHarga($e, ['CITY' => 65000, 'VILLAGE' => '']);
         $e = $e->fresh();
@@ -151,7 +151,7 @@ class KatalogTerbitanTest extends TestCase
         $this->assertNull($e->harga(PublicationPriceClass::Village));
 
         $this->expectException(PublicationPriceNotFoundException::class);
-        app(CongregationPriceClassResolver::class)->hargaUntuk($this->org['sion']->siget_id, $e);
+        app(CongregationPriceClassResolver::class)->hargaUntuk($this->org['sion']->uid, $e);
     }
 
     // ---- Tambahan SULO: status pemesanan ----

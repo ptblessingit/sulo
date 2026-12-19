@@ -10,10 +10,10 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Menyalin data organisasi dari SIGET ke SULO.
+ * Menyalin data organisasi ke SULO dari sumbernya: SIMPEG (utama), API SIGET, atau berkas ekspor.
  *
  * Masukan adalah daftar LENGKAP organisasi (bukan hanya yang berubah):
- * - baris baru dibuat, baris lama diperbarui berdasarkan `siget_id`;
+ * - baris baru dibuat, baris lama diperbarui berdasarkan `uid`;
  * - organisasi yang tidak ada lagi di daftar dinonaktifkan, tidak dihapus;
  * - bila satu baris saja tidak valid, tidak ada yang disimpan.
  */
@@ -22,18 +22,21 @@ class SinkronOrganisasiService
     /** Batas aman: menonaktifkan lebih dari bagian ini dari organisasi aktif butuh konfirmasi. */
     public const BATAS_NONAKTIF = 0.2;
 
-    /** Nama kolom dari SIGET yang diterima, dipetakan ke kolom SULO. */
+    /** Nama kolom yang diterima (SIMPEG lewat SumberOrganisasi, SIGET, berkas), dipetakan ke kolom SULO. */
     private const ALIAS = [
-        'siget_id' => ['siget_id', 'id'],
+        'uid' => ['uid', 'siget_id', 'id'],
         'kode' => ['kode', 'code'],
         'nama' => ['nama', 'name', 'official_name'],
         'nama_singkat' => ['nama_singkat', 'short_name'],
         'jenis' => ['jenis', 'type', 'organization_type'],
         'jenis_nama' => ['jenis_nama', 'type_name'],
-        'induk_siget_id' => ['induk_siget_id', 'parent_id'],
+        'induk_uid' => ['induk_uid', 'induk_siget_id', 'parent_id'],
         'urutan' => ['urutan', 'sort_order'],
         'status' => ['status'],
         'aktif' => ['aktif', 'is_active', 'active'],
+        'simpeg_id' => ['simpeg_id'],
+        'simpeg_kode' => ['simpeg_kode'],
+        'simpeg_disinkron_pada' => ['simpeg_disinkron_pada'],
     ];
 
     /** Kolom alamat dari API SIGET (`/organisasi/alamat`). */
@@ -50,14 +53,14 @@ class SinkronOrganisasiService
 
         return DB::transaction(function () use ($data, $sumber, $user, $paksa) {
             $now = now();
-            $ada = Organisasi::lockForUpdate()->get()->keyBy('siget_id');
+            $ada = Organisasi::lockForUpdate()->get()->keyBy('uid');
             $baru = $diubah = 0;
 
             foreach ($data as $id => $d) {
-                $nilai = collect($d)->only(['kode', 'nama', 'nama_singkat', 'jenis', 'jenis_nama', 'induk_siget_id', 'urutan', 'status', 'aktif'])->all();
+                $nilai = collect($d)->only(['kode', 'nama', 'nama_singkat', 'jenis', 'jenis_nama', 'induk_uid', 'urutan', 'status', 'aktif', 'simpeg_id', 'simpeg_kode'])->all();
                 $org = $ada->get($id);
                 if (! $org) {
-                    $ada[$id] = Organisasi::create(['siget_id' => $id, ...$nilai, 'disinkron_pada' => $now]);
+                    $ada[$id] = Organisasi::create(['uid' => $id, ...$nilai, 'simpeg_disinkron_pada' => $d['simpeg_disinkron_pada'], 'disinkron_pada' => $now]);
                     $baru++;
 
                     continue;
@@ -66,6 +69,8 @@ class SinkronOrganisasiService
                 if ($org->isDirty()) {
                     $diubah++;
                 }
+                // Waktu sinkron SIMPEG berubah setiap kali sinkron; tidak dihitung sebagai perubahan.
+                $org->simpeg_disinkron_pada = $d['simpeg_disinkron_pada'];
                 $org->disinkron_pada = $now;
                 $org->save();
             }
@@ -73,13 +78,13 @@ class SinkronOrganisasiService
             // Induk diisi setelah semua baris ada, karena urutan di berkas bisa acak.
             foreach ($data as $id => $d) {
                 $org = $ada[$id];
-                $indukId = $d['induk_siget_id'] ? $ada[$d['induk_siget_id']]->id : null;
+                $indukId = $d['induk_uid'] ? $ada[$d['induk_uid']]->id : null;
                 if ($org->induk_id !== $indukId) {
                     $org->update(['induk_id' => $indukId]);
                 }
             }
 
-            $hilang = $ada->filter(fn (Organisasi $o) => $o->aktif && ! isset($data[$o->siget_id]));
+            $hilang = $ada->filter(fn (Organisasi $o) => $o->aktif && ! isset($data[$o->uid]));
             $jumlahAktif = $ada->filter(fn (Organisasi $o) => $o->aktif)->count();
             if (! $paksa && $hilang->count() > 10 && $hilang->count() > $jumlahAktif * self::BATAS_NONAKTIF) {
                 throw new SinkronOrganisasiGagal([sprintf(
@@ -104,7 +109,7 @@ class SinkronOrganisasiService
 
     /**
      * @param  iterable<array<string, mixed>>  $baris
-     * @return array<int, array{kode: ?string, nama: string, jenis: string, induk_siget_id: ?int, aktif: bool}>
+     * @return array<int, array{kode: ?string, nama: string, jenis: string, induk_uid: ?int, aktif: bool}>
      *
      * @throws SinkronOrganisasiGagal
      */
@@ -117,11 +122,11 @@ class SinkronOrganisasiService
         foreach ($baris as $mentah) {
             $no++;
             $b = $this->normalkan((array) $mentah);
-            $id = $this->idSiget($b['siget_id']);
-            $induk = blank($b['induk_siget_id']) ? null : $this->idSiget($b['induk_siget_id']);
+            $id = $this->idRujukan($b['uid']);
+            $induk = blank($b['induk_uid']) ? null : $this->idRujukan($b['induk_uid']);
 
             if ($id === false) {
-                $galat[] = "Baris {$no}: id organisasi SIGET tidak valid.";
+                $galat[] = "Baris {$no}: id organisasi tidak valid.";
 
                 continue;
             }
@@ -154,11 +159,15 @@ class SinkronOrganisasiService
                 'nama_singkat' => blank($b['nama_singkat']) ? null : trim((string) $b['nama_singkat']),
                 'jenis' => mb_strtolower(trim((string) $b['jenis'])),
                 'jenis_nama' => blank($b['jenis_nama']) ? null : trim((string) $b['jenis_nama']),
-                'induk_siget_id' => $induk ?: null,
+                'induk_uid' => $induk ?: null,
                 'urutan' => $urutan === false ? null : $urutan,
                 'status' => $status,
-                // Bila SIGET tidak mengirim `aktif`, status 'active' yang menentukan.
+                // Bila sumber tidak mengirim `aktif`, status 'active' yang menentukan.
                 'aktif' => ! blank($b['aktif']) ? filter_var($b['aktif'], FILTER_VALIDATE_BOOL) : ($status === null || $status === 'active'),
+                // Rujukan SIMPEG; keterangan untuk pencocokan, kunci tetap `uid`.
+                'simpeg_id' => blank($b['simpeg_id']) ? null : mb_substr(trim((string) $b['simpeg_id']), 0, 150),
+                'simpeg_kode' => blank($b['simpeg_kode']) ? null : mb_substr(trim((string) $b['simpeg_kode']), 0, 150),
+                'simpeg_disinkron_pada' => $this->waktu($b['simpeg_disinkron_pada']),
             ];
         }
 
@@ -166,8 +175,8 @@ class SinkronOrganisasiService
             $galat[] = 'Sumber tidak berisi organisasi sama sekali. Tidak ada yang diubah.';
         }
         foreach ($data as $id => $d) {
-            if ($d['induk_siget_id'] && ! isset($data[$d['induk_siget_id']])) {
-                $galat[] = "Organisasi id {$id} menunjuk induk id {$d['induk_siget_id']} yang tidak ada di daftar.";
+            if ($d['induk_uid'] && ! isset($data[$d['induk_uid']])) {
+                $galat[] = "Organisasi id {$id} menunjuk induk id {$d['induk_uid']} yang tidak ada di daftar.";
             }
         }
 
@@ -178,8 +187,22 @@ class SinkronOrganisasiService
         return $data;
     }
 
-    /** Id organisasi SIGET: UUID (atau angka pada data lama). False bila tidak valid. */
-    private function idSiget(mixed $nilai): string|false
+    private function waktu(mixed $nilai): ?Carbon
+    {
+        if (blank($nilai)) {
+            return null;
+        }
+        try {
+            // Database menyimpan waktu tanpa zona; samakan dulu ke zona aplikasi
+            // supaya waktu "+08:00" dari sumber tidak bergeser.
+            return Carbon::parse((string) $nilai)->setTimezone(config('app.timezone'));
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /** Id rujukan organisasi (`uid`): UUID, atau angka pada data lama. False bila tidak valid. */
+    private function idRujukan(mixed $nilai): string|false
     {
         $nilai = trim((string) $nilai);
 
@@ -197,7 +220,7 @@ class SinkronOrganisasiService
      */
     public function jalankanAlamat(iterable $baris, ?SinkronOrganisasi $catatan = null): int
     {
-        $organisasi = Organisasi::pluck('id', 'siget_id');
+        $organisasi = Organisasi::pluck('id', 'uid');
         $data = [];
         $galat = [];
         $no = 0;
@@ -205,9 +228,9 @@ class SinkronOrganisasiService
         foreach ($baris as $mentah) {
             $no++;
             $b = array_change_key_case((array) $mentah);
-            $id = $this->idSiget($b['siget_id'] ?? $b['organization_id'] ?? '');
+            $id = $this->idRujukan($b['uid'] ?? $b['siget_id'] ?? $b['organization_id'] ?? '');
             if ($id === false) {
-                $galat[] = "Alamat baris {$no}: id organisasi SIGET tidak valid.";
+                $galat[] = "Alamat baris {$no}: id organisasi tidak valid.";
 
                 continue;
             }
@@ -220,7 +243,7 @@ class SinkronOrganisasiService
             foreach (self::KOLOM_ALAMAT as $k) {
                 $nilai[$k] = blank($b[$k] ?? null) ? null : trim((string) $b[$k]);
             }
-            $nilai['diperbarui_siget_pada'] = blank($b['diperbarui_pada'] ?? null) ? null : Carbon::parse($b['diperbarui_pada']);
+            $nilai['diperbarui_siget_pada'] = $this->waktu($b['diperbarui_pada'] ?? null);
             $data[$organisasi[$id]] = $nilai;
         }
 

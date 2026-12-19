@@ -31,13 +31,18 @@ Aturan pengaman: peran Admin hanya bisa diberikan dan akun Admin hanya bisa diub
 
 Pemulihan dari server: `php artisan sulo:beri-peran email@contoh.id admin`.
 
-## Sinkronisasi organisasi dari SIGET
+## Sinkronisasi organisasi
 
-SIGET tetap sumber data organisasi dan alamatnya. SULO menyimpan salinan organisasi (`siget_id` berupa UUID SIGET, kode, nama, nama singkat, jenis, induk, urutan resmi, status, aktif) dan alamatnya (menu Organisasi, kolom Alamat). Organisasi tidak pernah dihapus: yang hilang dari SIGET hanya dinonaktifkan supaya pesanan lama tetap punya rujukan. Alamat yang hilang dari SIGET ikut dihapus dari salinan.
+Sumber utama sejak Desember 2026 adalah **SIMPEG** (API baca-saja dari Data Center BPS): hanya nama unit Wilayah, Klasis, Jemaat, C.K., dan T.K. SULO menyimpan salinannya di tabel `organisasi` dan tidak memanggil SIMPEG setiap halaman dibuka.
 
-- Dari berkas: menu Administrasi → Organisasi → *Sinkronkan dari berkas*, atau `php artisan sulo:sinkron-organisasi path/ke/berkas.csv`. CSV (koma atau titik koma) atau JSON berisi **semua** organisasi dengan kolom `siget_id, kode, nama, jenis, induk_siget_id, aktif` (nama kolom SIGET `id, code, name, type, parent_id, is_active` juga diterima).
-- Dari API (disarankan): isi `SIGET_API_URL=https://ALAMAT-SIGET/api/sulo` dan `SIGET_API_TOKEN` (sama dengan `SULO_API_TOKEN` di `.env` SIGET), lalu `php artisan sulo:sinkron-organisasi` atau tombol *Sinkronkan dari SIGET*. SULO memanggil `GET {SIGET_API_URL}/organisasi` lalu `GET {SIGET_API_URL}/organisasi/alamat` dengan token Bearer.
-- Satu baris salah membatalkan seluruh sinkronisasi. Bila lebih dari 20% organisasi aktif akan dinonaktifkan, sinkronisasi berhenti dan minta konfirmasi (`--paksa`).
+- Pengaturan di `.env`: `SIMPEG_API_URL` (bawaan `https://simpeg.gerejatoraja.org/api/v1`) dan `SIMPEG_API_TOKEN`. Token diserahkan Data Center lewat pengelola sandi dan **hanya** disimpan di `.env` server, tidak di kode atau repositori. Token dikirim di header `Authorization: Bearer`, tidak pernah di URL. Berlaku sampai sekitar 19 Desember 2027.
+- Uji setelah terpasang: `php artisan sulo:uji-simpeg`. Hasilnya (pohon organisasi tanpa kolom terlarang, `/pendeta` menjawab 403, dan pemetaan kode jenis unit) dikirim ke Data Center.
+- Sinkron: tombol *Sinkronkan dari SIMPEG* di menu Administrasi → Organisasi, `php artisan sulo:sinkron-organisasi`, dan otomatis setiap hari pukul 02.17 WITA. Jadwal otomatis memerlukan cron server: `* * * * * cd /path/ke/sulo && php artisan schedule:run >> /dev/null 2>&1`.
+- Kunci organisasi di SULO adalah kolom `uid`: UUID v5 yang selalu sama untuk satu id SIMPEG. Pesanan dan kelas harga merujuk `uid` ini, jadi sinkron ulang tidak memutus rujukan.
+- Kode jenis unit SIMPEG dipetakan ke jenis SULO (`wilayah`→region, `klasis`→classis, `jemaat`→congregation, `ck`→branch_congregation, `tk`→worship_place). Bila `sulo:uji-simpeg` menunjukkan kode lain untuk C.K./T.K., tambahkan di `.env`, mis. `SIMPEG_JENIS="cabang_kebaktian:branch_congregation,tempat_kebaktian:worship_place"`.
+- Batas SIMPEG 60 permintaan per menit: SULO memberi jeda sekitar 1 detik antarhalaman dan mencoba ulang sekali bila dijawab 429.
+- Organisasi tidak pernah dihapus: yang hilang dari sumber hanya dinonaktifkan. Satu baris salah membatalkan seluruh sinkronisasi; bila lebih dari 20% organisasi aktif akan dinonaktifkan, sinkronisasi berhenti dan minta konfirmasi (`--paksa`).
+- Cadangan: `--dari=siget` (API SIGET, juga menyalin alamat) atau berkas ekspor CSV/JSON (`php artisan sulo:sinkron-organisasi path/berkas.json`). SIMPEG tidak memberikan alamat; alamat penerima kiriman dikelola di SULO.
 
 ## Rumus
 

@@ -15,7 +15,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
-/** Daftar salinan organisasi dari SIGET. Hanya baca; perubahan datang dari sinkronisasi. */
+/** Daftar salinan organisasi dari SIMPEG (atau SIGET). Hanya baca; perubahan datang dari sinkronisasi. */
 class OrganisasiResource extends Resource
 {
     protected static ?string $model = Organisasi::class;
@@ -26,7 +26,7 @@ class OrganisasiResource extends Resource
 
     protected static ?string $pluralModelLabel = 'organisasi';
 
-    protected static ?string $navigationLabel = 'Organisasi (SIGET)';
+    protected static ?string $navigationLabel = 'Organisasi';
 
     protected static string|UnitEnum|null $navigationGroup = 'Administrasi';
 
@@ -49,7 +49,9 @@ class OrganisasiResource extends Resource
                     ->description(fn (Organisasi $r) => $r->alamat ? str($r->alamat->lengkap)->limit(60) : null)->toggleable(),
                 TextColumn::make('urutan')->sortable()->alignEnd()->placeholder('–')->toggleable(isToggledHiddenByDefault: true),
                 IconColumn::make('aktif')->boolean()->tooltip(fn (Organisasi $r) => $r->status),
-                TextColumn::make('siget_id')->label('ID SIGET')->color('gray')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('simpeg_id')->label('ID SIMPEG')->searchable()->placeholder('–')->copyable()
+                    ->description(fn (Organisasi $r) => $r->simpeg_kode)->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('uid')->label('UID')->color('gray')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('disinkron_pada')->label('Disinkronkan')->since()->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
@@ -57,6 +59,8 @@ class OrganisasiResource extends Resource
                     ->mapWithKeys(fn ($o) => [$o->jenis => $o->jenis_nama ?: $o->jenis])->all()),
                 SelectFilter::make('induk_id')->label('Induk')->relationship('induk', 'nama')->searchable(),
                 TernaryFilter::make('aktif')->default(true),
+                TernaryFilter::make('simpeg')->label('Terhubung ke SIMPEG')
+                    ->queries(true: fn ($query) => $query->whereNotNull('simpeg_id'), false: fn ($query) => $query->whereNull('simpeg_id')),
             ]);
     }
 

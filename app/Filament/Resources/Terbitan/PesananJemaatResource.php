@@ -1,0 +1,117 @@
+<?php
+
+namespace App\Filament\Resources\Terbitan;
+
+use App\Enums\PublicationOrderChangeType;
+use App\Filament\Resources\Terbitan\Pages\ListPesananJemaat;
+use App\Models\Organisasi;
+use App\Models\PublicationEdition;
+use App\Models\PublicationEditionOrder;
+use BackedEnum;
+use Filament\Resources\Resource;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use UnitEnum;
+
+/**
+ * Daftar pesanan per Jemaat / C.K. / T.K. (hanya baca untuk sekarang).
+ * Pencatatan, verifikasi, dan penguncian per klasis menyusul di tahap 2 berikutnya.
+ */
+class PesananJemaatResource extends Resource
+{
+    protected static ?string $model = PublicationEditionOrder::class;
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentList;
+
+    protected static ?string $modelLabel = 'pesanan jemaat';
+
+    protected static ?string $pluralModelLabel = 'pesanan jemaat';
+
+    protected static ?string $navigationLabel = 'Pesanan jemaat';
+
+    protected static string|UnitEnum|null $navigationGroup = 'Terbitan & Distribusi';
+
+    protected static ?int $navigationSort = 4;
+
+    protected static ?string $slug = 'pesanan-jemaat';
+
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->with(['edition', 'organisasi.induk.induk.induk']);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->defaultSort('updated_at', 'desc')
+            ->columns([
+                TextColumn::make('edition.code')->label('Edisi')->badge(),
+                TextColumn::make('organisasi.nama')->label('Jemaat / tempat pelayanan')->placeholder('Organisasi tidak ditemukan')
+                    ->searchable()
+                    ->description(fn (PublicationEditionOrder $r) => collect([$r->organisasi?->klasis()?->nama, $r->organisasi?->wilayah()?->nama])->filter()->implode(' · ')),
+                TextColumn::make('quantity')->label('Jumlah')->alignEnd()->sortable(),
+                TextColumn::make('previous_quantity')->label('Sebelumnya')->alignEnd()->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('change_type')->label('Perubahan')->badge()
+                    ->formatStateUsing(fn (PublicationOrderChangeType $state) => $state->label())->toggleable(),
+                TextColumn::make('no_hp')->label('No. HP pemesan')->state(fn (PublicationEditionOrder $r) => $r->telepon())
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('sumber')->label('Sumber')->state(fn (PublicationEditionOrder $r) => ($r->metadata['public_order']['source'] ?? null) === 'PEMULIHAN_EXCEL' ? 'Pemulihan Excel' : null)
+                    ->placeholder('–')->toggleable(isToggledHiddenByDefault: true),
+            ])
+            ->filters([
+                SelectFilter::make('publication_edition_id')->label('Edisi')
+                    ->options(fn () => PublicationEdition::orderByDesc('year')->orderBy('code')->pluck('code', 'id')),
+                SelectFilter::make('klasis')->label('Klasis')->searchable()
+                    ->options(fn () => Organisasi::where('jenis', Organisasi::JENIS_KLASIS)->orderBy('urutan')->orderBy('nama')->pluck('nama', 'uid'))
+                    ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null, fn ($query, $klasis) => $query->whereIn('organization_id', static::pemesanDiKlasis($klasis)))),
+            ]);
+    }
+
+    /** UUID semua Jemaat/C.K./T.K. di bawah klasis (UUID SIGET). */
+    private static function pemesanDiKlasis(string $klasisSigetId): array
+    {
+        $klasis = Organisasi::where('uid', $klasisSigetId)->first();
+        if (! $klasis) {
+            return [];
+        }
+        $jemaat = Organisasi::where('induk_id', $klasis->id)->pluck('id');
+
+        return Organisasi::whereIn('jenis', Organisasi::JENIS_PEMESAN)
+            ->where(fn ($q) => $q->where('induk_id', $klasis->id)->orWhereIn('induk_id', $jemaat))
+            ->pluck('uid')->all();
+    }
+
+    public static function getPages(): array
+    {
+        return ['index' => ListPesananJemaat::route('/')];
+    }
+
+    public static function canViewAny(): bool
+    {
+        return (bool) auth()->user()?->can('pesanan.lihat');
+    }
+
+    public static function canCreate(): bool
+    {
+        return false;
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return false;
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return false;
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return false;
+    }
+}

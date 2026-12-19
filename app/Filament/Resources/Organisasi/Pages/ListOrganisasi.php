@@ -25,7 +25,7 @@ class ListOrganisasi extends ListRecords
 
         return $terakhir
             ? "Sinkronisasi terakhir {$terakhir->created_at->translatedFormat('j F Y H:i')} ({$terakhir->sumber}): {$terakhir->jumlah_baris} organisasi."
-            : 'Belum pernah disinkronkan dari SIGET.';
+            : 'Belum pernah disinkronkan. Sumber utama: SIMPEG (Data Center).';
     }
 
     protected function getHeaderActions(): array
@@ -35,15 +35,20 @@ class ListOrganisasi extends ListRecords
             ->helperText('Centang hanya bila sinkronisasi sebelumnya ditolak dan Anda yakin datanya lengkap.');
 
         return [
-            Action::make('sinkronApi')->label('Sinkronkan dari SIGET')->icon(Heroicon::OutlinedArrowPath)
-                ->visible(fn () => $boleh() && filled(config('services.siget.url')))
+            Action::make('sinkronSimpeg')->label('Sinkronkan dari SIMPEG')->icon(Heroicon::OutlinedArrowPath)
+                ->visible(fn () => $boleh() && SumberOrganisasi::simpegSiap())
+                ->schema([$paksa])
+                ->modalDescription('Menyalin semua nama unit (Wilayah, Klasis, Jemaat, C.K., T.K.) dari SIMPEG. Sinkron otomatis juga berjalan setiap hari pukul 02.17 WITA.')
+                ->action(fn (array $data, SumberOrganisasi $sumber) => $this->sinkron(fn () => $sumber->dariSimpeg(), 'simpeg', (bool) ($data['paksa'] ?? false), peringatan: fn () => $sumber->peringatan)),
+            Action::make('sinkronApi')->label('Sinkronkan dari SIGET')->icon(Heroicon::OutlinedArrowPath)->color('gray')
+                ->visible(fn () => $boleh() && filled(config('services.siget.url')) && ! SumberOrganisasi::simpegSiap())
                 ->schema([$paksa])
                 ->modalDescription('Menyalin semua organisasi dan alamatnya dari SIGET.')
                 ->action(fn (array $data, SumberOrganisasi $sumber) => $this->sinkron(fn () => $sumber->dariApi(), 'api', (bool) ($data['paksa'] ?? false), fn () => $sumber->alamatDariApi())),
             Action::make('sinkronBerkas')->label('Sinkronkan dari berkas')->icon(Heroicon::OutlinedArrowUpTray)
-                ->color(filled(config('services.siget.url')) ? 'gray' : 'primary')
+                ->color(filled(config('services.siget.url')) || SumberOrganisasi::simpegSiap() ? 'gray' : 'primary')
                 ->visible($boleh)
-                ->modalDescription('Unggah ekspor organisasi dari SIGET (CSV atau JSON) yang berisi SEMUA organisasi. Kolom: siget_id, kode, nama, jenis, induk_siget_id, aktif.')
+                ->modalDescription('Unggah ekspor (CSV atau JSON) yang berisi SEMUA organisasi. Kolom: uid (atau siget_id/id), kode, nama, jenis, induk_uid, aktif.')
                 ->schema([
                     FileUpload::make('berkas')->required()->disk('local')->directory('sinkron-organisasi')
                         ->acceptedFileTypes(['text/csv', 'text/plain', 'application/json', 'application/vnd.ms-excel'])
@@ -61,7 +66,7 @@ class ListOrganisasi extends ListRecords
         ];
     }
 
-    private function sinkron(callable $baca, string $sumber, bool $paksa, ?callable $bacaAlamat = null): void
+    private function sinkron(callable $baca, string $sumber, bool $paksa, ?callable $bacaAlamat = null, ?callable $peringatan = null): void
     {
         abort_unless(auth()->user()?->can('organisasi.sinkron'), 403);
         $layanan = app(SinkronOrganisasiService::class);
@@ -86,6 +91,10 @@ class ListOrganisasi extends ListRecords
             }
         }
 
+        $catatan = $peringatan ? $peringatan() : [];
+        if ($catatan) {
+            $ringkas .= "\n".count($catatan).' peringatan: '.implode(' ', array_slice($catatan, 0, 3));
+        }
         Notification::make()->success()->title('Data organisasi diperbarui')->body($ringkas)->send();
     }
 

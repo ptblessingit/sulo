@@ -29,7 +29,7 @@ class Organisasi extends Model
 
     protected function casts(): array
     {
-        return ['aktif' => 'boolean', 'urutan' => 'integer', 'disinkron_pada' => 'datetime'];
+        return ['aktif' => 'boolean', 'urutan' => 'integer', 'disinkron_pada' => 'datetime', 'simpeg_disinkron_pada' => 'datetime'];
     }
 
     public function induk(): BelongsTo
@@ -44,7 +44,7 @@ class Organisasi extends Model
 
     public function kelasHarga(): HasOne
     {
-        return $this->hasOne(PublicationCongregationPriceClass::class, 'organization_id', 'siget_id');
+        return $this->hasOne(PublicationCongregationPriceClass::class, 'organization_id', 'uid');
     }
 
     /** Klasis untuk Jemaat (induk) atau C.K./T.K. (induk dari induk). */

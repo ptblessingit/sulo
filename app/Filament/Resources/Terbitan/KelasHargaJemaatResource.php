@@ -94,7 +94,7 @@ class KelasHargaJemaatResource extends Resource
                         ->authorize(fn () => static::bolehKelola())
                         ->requiresConfirmation()
                         ->action(function (Organisasi $record) {
-                            app(CongregationPriceClassAssignmentService::class)->clear($record->siget_id);
+                            app(CongregationPriceClassAssignmentService::class)->clear($record->uid);
                             Notification::make()->success()->title("Kelas harga {$record->nama} dihapus")->send();
                         }),
                 ])->label('Kelas')->icon(Heroicon::OutlinedTag)->button()->color('gray'),
@@ -108,7 +108,7 @@ class KelasHargaJemaatResource extends Resource
                         ->schema([static::toggleTimpa()])
                         ->deselectRecordsAfterCompletion()
                         ->action(function (Collection $records, array $data) {
-                            $h = app(CongregationPriceClassAssignmentService::class)->assignFromParent($records->pluck('siget_id')->all(), (bool) $data['timpa']);
+                            $h = app(CongregationPriceClassAssignmentService::class)->assignFromParent($records->pluck('uid')->all(), (bool) $data['timpa']);
                             $baris = ["{$h['ditetapkan']} unit disamakan dengan Jemaat induk."];
                             $h['dilewati'] && $baris[] = "{$h['dilewati']} dilewati karena sudah terklasifikasi.";
                             $h['tanpa_induk'] && $baris[] = "{$h['tanpa_induk']} dilewati karena Jemaat induknya belum diklasifikasi.";
@@ -134,7 +134,7 @@ class KelasHargaJemaatResource extends Resource
             ->visible(fn (Organisasi $record) => $record->kelasHarga?->price_class !== $kelas)
             ->authorize(fn () => static::bolehKelola())
             ->action(function (Organisasi $record) use ($kelas) {
-                app(CongregationPriceClassAssignmentService::class)->assign($record->siget_id, $kelas, ['source' => 'manual']);
+                app(CongregationPriceClassAssignmentService::class)->assign($record->uid, $kelas, ['source' => 'manual']);
                 Notification::make()->success()->title("{$record->nama}: {$kelas->label()}")->send();
             });
     }
@@ -146,7 +146,7 @@ class KelasHargaJemaatResource extends Resource
             ->schema([static::toggleTimpa()])
             ->deselectRecordsAfterCompletion()
             ->action(function (Collection $records, array $data) use ($kelas) {
-                $h = app(CongregationPriceClassAssignmentService::class)->assignMany($records->pluck('siget_id')->all(), $kelas, (bool) $data['timpa']);
+                $h = app(CongregationPriceClassAssignmentService::class)->assignMany($records->pluck('uid')->all(), $kelas, (bool) $data['timpa']);
                 Notification::make()->success()->title('Klasifikasi massal selesai')
                     ->body("{$h['ditetapkan']} unit ditetapkan sebagai {$kelas->label()}.".($h['dilewati'] ? " {$h['dilewati']} dilewati karena sudah terklasifikasi." : ''))
                     ->send();

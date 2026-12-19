@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Dari SIGET: menetapkan atau menghapus kelas harga Jemaat / C.K. / T.K.
- * Organisasi dirujuk dengan UUID SIGET (organisasi.siget_id).
+ * Organisasi dirujuk dengan UUID SIGET (organisasi.uid).
  */
 class CongregationPriceClassAssignmentService
 {
@@ -19,7 +19,7 @@ class CongregationPriceClassAssignmentService
         $organisasi = $this->pemesan($organizationId);
 
         return PublicationCongregationPriceClass::query()->updateOrCreate(
-            ['organization_id' => $organisasi->siget_id],
+            ['organization_id' => $organisasi->uid],
             ['price_class' => $priceClass, 'metadata' => $metadata],
         );
     }
@@ -58,7 +58,7 @@ class CongregationPriceClassAssignmentService
      */
     public function assignFromParent(array $organizationIds, bool $timpa = false): array
     {
-        $organisasi = Organisasi::with('induk.kelasHarga', 'kelasHarga')->whereIn('siget_id', $organizationIds)->get();
+        $organisasi = Organisasi::with('induk.kelasHarga', 'kelasHarga')->whereIn('uid', $organizationIds)->get();
         $cabang = $organisasi->filter(fn (Organisasi $o) => in_array($o->jenis, Organisasi::JENIS_CABANG, true));
         $hasil = ['ditetapkan' => 0, 'dilewati' => 0, 'tanpa_induk' => 0, 'bukan_cabang' => $organisasi->count() - $cabang->count()];
 
@@ -75,7 +75,7 @@ class CongregationPriceClassAssignmentService
 
                     continue;
                 }
-                $this->assign($o->siget_id, $kelasInduk, ['source' => 'bulk-parent']);
+                $this->assign($o->uid, $kelasInduk, ['source' => 'bulk-parent']);
                 $hasil['ditetapkan']++;
             }
         });
@@ -85,7 +85,7 @@ class CongregationPriceClassAssignmentService
 
     private function pemesan(string $organizationId): Organisasi
     {
-        $organisasi = Organisasi::where('siget_id', $organizationId)->first();
+        $organisasi = Organisasi::where('uid', $organizationId)->first();
 
         if (! $organisasi) {
             throw new InvalidCongregationPriceClassAssignmentException('Organisasi tidak ditemukan.');

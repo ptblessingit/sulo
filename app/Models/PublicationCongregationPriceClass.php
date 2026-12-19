@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * Kelas harga (Kota/Desa) satu Jemaat, C.K., atau T.K.
- * `organization_id` adalah UUID organisasi SIGET (= organisasi.siget_id).
+ * `organization_id` adalah UUID organisasi SIGET (= organisasi.uid).
  */
 class PublicationCongregationPriceClass extends Model
 {
@@ -24,6 +24,6 @@ class PublicationCongregationPriceClass extends Model
 
     public function organisasi(): BelongsTo
     {
-        return $this->belongsTo(Organisasi::class, 'organization_id', 'siget_id');
+        return $this->belongsTo(Organisasi::class, 'organization_id', 'uid');
     }
 }
