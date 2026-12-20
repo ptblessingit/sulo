@@ -44,9 +44,9 @@ return [
         'per_page' => (int) env('SIMPEG_API_PER_PAGE', 100),
         'jeda_ms' => (int) env('SIMPEG_API_JEDA_MS', 1100),
         // Kode jenis unit SIMPEG => kode jenis di SULO. Periksa dengan `php artisan sulo:uji-simpeg`;
-        // tambahan atau koreksi lewat SIMPEG_JENIS, mis. "ck:branch_congregation,tk:worship_place".
+        // tambahan atau koreksi lewat SIMPEG_JENIS, mis. "kode_simpeg:branch_congregation".
         'jenis' => array_merge(
-            ['wilayah' => 'region', 'klasis' => 'classis', 'jemaat' => 'congregation', 'ck' => 'branch_congregation', 'tk' => 'worship_place'],
+            ['wilayah' => 'region', 'klasis' => 'classis', 'jemaat' => 'congregation', 'cabang_kebaktian' => 'branch_congregation', 'tempat_kebaktian' => 'worship_place', 'ck' => 'branch_congregation', 'tk' => 'worship_place'],
             collect(explode(',', (string) env('SIMPEG_JENIS', '')))->filter(fn ($p) => str_contains($p, ':'))
                 ->mapWithKeys(fn ($p) => [strtolower(trim(strtok($p, ':'))) => trim(substr($p, strpos($p, ':') + 1))])->all(),
         ),

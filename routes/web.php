@@ -1,9 +1,16 @@
 <?php
 
 use App\Http\Controllers\PdfController;
+use App\Http\Controllers\PesananPublikController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/admin');
+
+// Formulir pesanan publik (dipindah dari SIGET). Nyala/mati lewat TERBITAN_PESANAN_PUBLIK.
+Route::get('/pesan-terbitan', [PesananPublikController::class, 'show'])->middleware('throttle:30,1')->name('pesan-terbitan.show');
+Route::post('/pesan-terbitan', [PesananPublikController::class, 'store'])->middleware('throttle:5,1')->name('pesan-terbitan.store');
+// Tautan lama per jemaat dari SIGET memakai id SIGET yang sudah tidak ada: arahkan ke formulir bersama.
+Route::redirect('/pesan-terbitan/{lama}', '/pesan-terbitan')->where('lama', '.*');
 
 Route::middleware('auth')->prefix('admin/cetak')->group(function () {
     Route::get('penawaran/{perhitungan}', [PdfController::class, 'penawaran'])->middleware('can:hpp.lihat')->name('penawaran.pdf');
