@@ -32,13 +32,13 @@ class AdminPanelProvider extends PanelProvider
             ->navigationGroups(['Pesanan', 'Terbitan & Distribusi', 'Analisis', 'Master data', 'Administrasi'])
             ->colors([
                 'primary' => collect([
-                    50 => '#F7EDEF', 100 => '#F3E1E3', 200 => '#E5C9D0', 300 => '#D4A3AE', 400 => '#C47A8D', 500 => '#9D3D5A',
-                    600 => '#7A1F2B', 700 => '#651925', 800 => '#4E111B', 900 => '#3D0E16', 950 => '#26080D',
+                    50 => '#EDF8FA', 100 => '#D3EEF2', 200 => '#A9DCE5', 300 => '#6FC1D0', 400 => '#3B9DB0', 500 => '#17697E',
+                    600 => '#0F5163', 700 => '#0C4352', 800 => '#0A3743', 900 => '#082C35', 950 => '#041A20',
                 ])->map(fn (string $hex) => Color::convertToOklch($hex))->all(),
                 'gray' => Color::Gray,
                 'success' => Color::Green,
             ])
-            ->font('Inter')
+            ->font('IBM Plex Sans')
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => '<link rel="stylesheet" href="'.asset('css/sulo.css').'?v='.@filemtime(public_path('css/sulo.css')).'">')
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')

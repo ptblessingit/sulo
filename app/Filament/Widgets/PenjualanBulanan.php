@@ -57,13 +57,13 @@ class PenjualanBulanan extends ChartWidget
     {
         $bep = $this->ringkasan()['bep'];
 
-        return $bep ? "Garis putus-putus: titik impas {$bep} unit per bulan. Batang marun pekat berarti bulan itu sudah melewati titik impas." : 'Titik impas belum bisa dihitung.';
+        return $bep ? "Garis putus-putus: titik impas {$bep} unit per bulan. Batang teal pekat berarti bulan itu sudah melewati titik impas." : 'Titik impas belum bisa dihitung.';
     }
 
     protected function getData(): array
     {
         ['bulan' => $bulan, 'unit' => $unit, 'bep' => $bep] = $this->ringkasan();
-        $warna = array_map(fn ($u) => $bep && $u >= $bep ? '#7A1F2B' : '#E5C9D0', $unit);
+        $warna = array_map(fn ($u) => $bep && $u >= $bep ? '#0F5163' : '#A9DCE5', $unit);
 
         $data = [
             'datasets' => [

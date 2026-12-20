@@ -40,6 +40,11 @@ class PublicationEdition extends Model
         return $this->belongsTo(Publication::class);
     }
 
+    public function orders(): HasMany
+    {
+        return $this->hasMany(PublicationEditionOrder::class, 'publication_edition_id');
+    }
+
     public function prices(): HasMany
     {
         return $this->hasMany(PublicationEditionPrice::class, 'publication_edition_id');

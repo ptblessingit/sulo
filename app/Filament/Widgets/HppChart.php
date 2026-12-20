@@ -30,7 +30,7 @@ class HppChart extends ChartWidget
         return [
             'datasets' => [
                 ['label' => 'HPP', 'data' => $hpp->values(), 'backgroundColor' => '#D1D5DB'],
-                ['label' => 'Harga jual (markup 40%)', 'data' => $hpp->map(fn ($h) => $calc->hargaJual($h, 'markup', 40))->values(), 'backgroundColor' => '#7A1F2B'],
+                ['label' => 'Harga jual (markup 40%)', 'data' => $hpp->map(fn ($h) => $calc->hargaJual($h, 'markup', 40))->values(), 'backgroundColor' => '#0F5163'],
             ],
             'labels' => $jenis->pluck('nama'),
         ];

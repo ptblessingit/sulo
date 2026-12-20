@@ -256,7 +256,13 @@ class ImporPesananTest extends TestCase
             ->assertNotified('Penyimpanan selesai');
 
         $this->assertSame(5, PublicationEditionOrder::count());
-        Livewire::test(ListPesananJemaat::class)->assertCanSeeTableRecords(PublicationEditionOrder::all());
+        // Daftar menampilkan pesanan edisi yang dipilih di kartu edisi.
+        $daftar = Livewire::test(ListPesananJemaat::class);
+        foreach (PublicationEdition::all() as $e) {
+            $daftar->call('pilihEdisi', $e->id)
+                ->assertCanSeeTableRecords(PublicationEditionOrder::where('publication_edition_id', $e->id)->get())
+                ->assertCanNotSeeTableRecords(PublicationEditionOrder::where('publication_edition_id', '!=', $e->id)->get());
+        }
     }
 
     public function test_izin(): void

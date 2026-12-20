@@ -14,7 +14,7 @@
             $harga = max((float) $h['harga_jual'], 1);
             $laba = (float) $h['laba'];
             $bagian = [
-                ['Bahan', $h['biaya_bahan'], '#7A1F2B'],
+                ['Bahan', $h['biaya_bahan'], '#0F5163'],
                 ['Upah', $h['biaya_upah'], '#C47A8D'],
                 ['Overhead', $h['biaya_overhead'], '#D1D5DB'],
                 ['Laba', $laba, '#2F855A'],

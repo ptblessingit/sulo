@@ -4,8 +4,8 @@ namespace App\Filament\Resources\Terbitan;
 
 use App\Enums\PublicationOrderChangeType;
 use App\Filament\Resources\Terbitan\Pages\ListPesananJemaat;
+use App\Filament\Resources\Terbitan\Pages\MatriksPesananJemaat;
 use App\Models\Organisasi;
-use App\Models\PublicationEdition;
 use App\Models\PublicationEditionOrder;
 use BackedEnum;
 use Filament\Resources\Resource;
@@ -49,7 +49,7 @@ class PesananJemaatResource extends Resource
         return $table
             ->defaultSort('updated_at', 'desc')
             ->columns([
-                TextColumn::make('edition.code')->label('Edisi')->badge(),
+                TextColumn::make('edition.code')->label('Edisi')->badge()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('organisasi.nama')->label('Jemaat / tempat pelayanan')->placeholder('Organisasi tidak ditemukan')
                     ->searchable()
                     ->description(fn (PublicationEditionOrder $r) => collect([$r->organisasi?->klasis()?->nama, $r->organisasi?->wilayah()?->nama])->filter()->implode(' · ')),
@@ -59,12 +59,13 @@ class PesananJemaatResource extends Resource
                     ->formatStateUsing(fn (PublicationOrderChangeType $state) => $state->label())->toggleable(),
                 TextColumn::make('no_hp')->label('No. HP pemesan')->state(fn (PublicationEditionOrder $r) => $r->telepon())
                     ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('sumber')->label('Sumber')->state(fn (PublicationEditionOrder $r) => ($r->metadata['public_order']['source'] ?? null) === 'PEMULIHAN_EXCEL' ? 'Pemulihan Excel' : null)
-                    ->placeholder('–')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('sumber')->label('Sumber')->state(fn (PublicationEditionOrder $r) => match ($r->metadata['public_order']['source'] ?? null) {
+                    'PEMULIHAN_EXCEL' => 'Pemulihan Excel',
+                    'PUBLIC_ORDER_FORM' => 'Formulir publik',
+                    default => 'Petugas',
+                })->badge()->color(fn (string $state) => $state === 'Formulir publik' ? 'primary' : 'gray')->toggleable(),
             ])
             ->filters([
-                SelectFilter::make('publication_edition_id')->label('Edisi')
-                    ->options(fn () => PublicationEdition::orderByDesc('year')->orderBy('code')->pluck('code', 'id')),
                 SelectFilter::make('klasis')->label('Klasis')->searchable()
                     ->options(fn () => Organisasi::where('jenis', Organisasi::JENIS_KLASIS)->orderBy('urutan')->orderBy('nama')->pluck('nama', 'uid'))
                     ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null, fn ($query, $klasis) => $query->whereIn('organization_id', static::pemesanDiKlasis($klasis)))),
@@ -87,7 +88,7 @@ class PesananJemaatResource extends Resource
 
     public static function getPages(): array
     {
-        return ['index' => ListPesananJemaat::route('/')];
+        return ['index' => ListPesananJemaat::route('/'), 'matriks' => MatriksPesananJemaat::route('/matriks')];
     }
 
     public static function canViewAny(): bool
