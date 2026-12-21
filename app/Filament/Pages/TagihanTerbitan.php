@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Domain\Publication\Services\BatchKlasisService;
 use App\Domain\Publication\Services\InvoiceTerbitanService;
 use App\Domain\Publication\Services\RingkasanPesananService;
+use App\Domain\Publication\Services\TagihanJemaatService;
 use App\Enums\PublicationOrderBatchStatus as St;
 use App\Http\Controllers\InvoiceTerbitanController;
 use App\Models\InvoiceTerbitan;
@@ -200,7 +201,14 @@ class TagihanTerbitan extends Page implements HasTable
         return Action::make('invoiceEdisi')->label('Buat invoice')->size('sm')
             ->authorize(fn () => auth()->user()->can('invoice_terbitan.buat'))
             ->requiresConfirmation()->modalHeading('Terbitkan invoice per edisi?')
-            ->modalDescription('Satu invoice untuk setiap Jemaat/C.K./T.K. di klasis ini yang belum ditagih untuk edisi ini.')
+            ->modalDescription(function (array $arguments) {
+                $b = $this->batch($arguments);
+                $t = collect(app(TagihanJemaatService::class)->semua((int) $this->tahun))->where('klasis_uid', $b->klasis_organization_id)
+                    ->flatMap(fn ($j) => collect($j['baris'])->where('edisi_id', $b->publication_edition_id)->where('dikunci', true)->where('diinvoice', false));
+
+                return 'Satu invoice untuk setiap Jemaat/C.K./T.K. di klasis ini yang belum ditagih: '.$t->count().' invoice, total Rp '
+                    .number_format((int) $t->sum('subtotal'), 0, ',', '.').'. Rincian per jemaat ada di menu Tagihan per jemaat.';
+            })
             ->action(function (array $arguments) {
                 try {
                     $b = $this->batch($arguments);

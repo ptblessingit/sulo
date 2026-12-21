@@ -23,6 +23,30 @@ class InvoiceTerbitanController extends Controller
         return [$inv, $inv->first()->klasis_nama.' · '.$d['tahun']];
     }
 
+    private function jemaat(Request $r): array
+    {
+        $d = $r->validate(['tahun' => ['required', 'integer', 'min:2000', 'max:2100'], 'organisasi' => ['required', 'uuid']]);
+        $inv = InvoiceTerbitan::with('baris')->where('tahun', $d['tahun'])->where('organization_id', $d['organisasi'])
+            ->where('status', InvoiceTerbitan::TERBIT)->orderBy('nomor')->get();
+        abort_if($inv->isEmpty(), 404, 'Belum ada invoice untuk jemaat ini.');
+
+        return [$inv, $inv->first()->penerima_nama.' · '.$d['tahun']];
+    }
+
+    public function a5Jemaat(Request $r)
+    {
+        [$inv, $judul] = $this->jemaat($r);
+
+        return $this->tampilA5($inv, $judul, route('invoice-terbitan.dot-jemaat', $r->only('tahun', 'organisasi')));
+    }
+
+    public function dotJemaat(Request $r)
+    {
+        [$inv, $judul] = $this->jemaat($r);
+
+        return $this->tampilDot($r, $inv, $judul);
+    }
+
     public function a5(InvoiceTerbitan $invoice)
     {
         return $this->tampilA5(collect([$invoice->load('baris')]), $invoice->nomor,

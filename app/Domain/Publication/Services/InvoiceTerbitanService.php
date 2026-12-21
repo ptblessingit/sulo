@@ -41,9 +41,10 @@ class InvoiceTerbitanService
 
     /**
      * @param  list<string>  $edisiIds
+     * @param  string|null  $hanyaOrg  terbitkan hanya untuk satu tempat pelayanan; edisi yang batchnya belum dikunci dilewati
      * @return list<InvoiceTerbitan>
      */
-    public function terbitkan(string $klasisUid, array $edisiIds, bool $gabung, ?string $oleh): array
+    public function terbitkan(string $klasisUid, array $edisiIds, bool $gabung, ?string $oleh, ?string $hanyaOrg = null): array
     {
         $edisi = PublicationEdition::with('publication')->whereIn('id', $edisiIds)->orderBy('code')->get()->keyBy('id');
         if ($edisi->isEmpty()) {
@@ -52,14 +53,17 @@ class InvoiceTerbitanService
         $tidakKunci = $edisi->filter(fn ($e) => PublicationOrderBatch::where('publication_edition_id', $e->id)
             ->where('klasis_organization_id', $klasisUid)->where('status', St::Locked->value)->doesntExist()
             && PublicationOrderBatch::where('publication_edition_id', $e->id)->where('klasis_organization_id', $klasisUid)->exists());
-        if ($tidakKunci->isNotEmpty()) {
+        if ($tidakKunci->isNotEmpty() && $hanyaOrg === null) {
             throw ValidationException::withMessages(['invoice' => 'Batch klasis untuk '.$tidakKunci->pluck('code')->implode(', ').' belum dikunci.']);
         }
 
-        return DB::transaction(function () use ($klasisUid, $edisi, $gabung, $oleh) {
+        return DB::transaction(function () use ($klasisUid, $edisi, $gabung, $oleh, $hanyaOrg) {
             // Antrekan pembuatan invoice untuk klasis yang sama.
             PublicationOrderBatch::where('klasis_organization_id', $klasisUid)->whereIn('publication_edition_id', $edisi->keys())->lockForUpdate()->get();
             $kelompok = $this->belumDitagih($klasisUid, $edisi->keys()->all());
+            if ($hanyaOrg !== null) {
+                $kelompok = $kelompok->only([$hanyaOrg]);
+            }
             if ($kelompok->isEmpty()) {
                 throw ValidationException::withMessages(['invoice' => 'Tidak ada pesanan yang belum ditagih di batch terkunci.']);
             }

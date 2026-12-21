@@ -8,8 +8,10 @@ use App\Domain\Publication\Services\BulkOrderEntryService;
 use App\Domain\Publication\Services\CongregationPriceClassAssignmentService;
 use App\Domain\Publication\Services\InvoiceTerbitanService;
 use App\Domain\Publication\Services\PublicationOrderBatchService;
+use App\Domain\Publication\Services\TagihanJemaatService;
 use App\Enums\PublicationOrderBatchStatus as St;
 use App\Enums\PublicationPriceClass;
+use App\Filament\Pages\TagihanJemaat;
 use App\Filament\Pages\TagihanTerbitan;
 use App\Http\Controllers\InvoiceTerbitanController;
 use App\Models\InvoiceTerbitan;
@@ -232,5 +234,36 @@ class InvoiceTerbitanTest extends TestCase
 
         $this->actingAs(User::factory()->create());
         $this->get('/admin/invoice-terbitan')->assertForbidden();
+    }
+
+    public function test_tagihan_per_jemaat_sebelum_dan_sesudah_invoice(): void
+    {
+        $this->kelas();
+        $t = app(TagihanJemaatService::class)->semua(2027);
+        $elim = $t[$this->org['elim']->uid];
+        // Belum dikunci: dihitung dengan kelas dan harga saat ini, ditandai perkiraan.
+        $this->assertSame([20 * 45000 + 12 * 15000, true, true, false], [$elim['total'], $elim['perkiraan'], $elim['lengkap'], $elim['siap_invoice']]);
+
+        app(BatchKlasisService::class)->kunci($this->bMj, null);
+        $elim = app(TagihanJemaatService::class)->semua(2027)[$this->org['elim']->uid];
+        $this->assertTrue($elim['siap_invoice']);
+        $this->assertTrue($elim['perkiraan']); // RH belum dikunci
+
+        $this->actingAs(User::factory()->peran('keuangan')->create());
+        Livewire::test(TagihanJemaat::class)
+            ->assertSee('Jemaat Elim')->assertSee('Rp 1.080.000')
+            ->mountTableAction('rincian', $this->org['elim'])->assertSee('Perkiraan')->assertSee('Harga dibekukan')
+            ->unmountAction()
+            ->callTableAction('terbitkan', $this->org['elim'])
+            ->assertNotified();
+        $inv = InvoiceTerbitan::where('organization_id', $this->org['elim']->uid)->get();
+        $this->assertSame([['MJ-2027'], 900000], [$inv->first()->baris->pluck('kode_edisi')->all(), $inv->first()->total]);
+        $this->assertSame(1, InvoiceTerbitan::count()); // jemaat lain di klasis yang sama tidak ikut
+
+        $this->get(route('invoice-terbitan.a5-jemaat', ['tahun' => 2027, 'organisasi' => $this->org['elim']->uid]))->assertOk()->assertSee($inv->first()->nomor);
+        $this->get(route('invoice-terbitan.dot-jemaat', ['tahun' => 2027, 'organisasi' => $this->org['sion']->uid]))->assertNotFound();
+
+        $this->actingAs(User::factory()->peran('petugas_terbitan')->create());
+        Livewire::test(TagihanJemaat::class)->assertTableActionHidden('terbitkan', $this->org['sion']);
     }
 }

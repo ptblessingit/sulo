@@ -20,6 +20,8 @@ Route::middleware(['auth', 'can:invoice_terbitan.lihat'])->prefix('admin/cetak/i
     Route::get('klasis/a5', [InvoiceTerbitanController::class, 'a5Klasis'])->name('a5-klasis');
     Route::get('klasis/dot-matrix', [InvoiceTerbitanController::class, 'dotKlasis'])->name('dot-klasis');
     Route::get('klasis/rekap', [InvoiceTerbitanController::class, 'rekap'])->name('rekap');
+    Route::get('jemaat/a5', [InvoiceTerbitanController::class, 'a5Jemaat'])->name('a5-jemaat');
+    Route::get('jemaat/dot-matrix', [InvoiceTerbitanController::class, 'dotJemaat'])->name('dot-jemaat');
     Route::get('{invoice}/a5', [InvoiceTerbitanController::class, 'a5'])->name('a5');
     Route::get('{invoice}/dot-matrix', [InvoiceTerbitanController::class, 'dot'])->name('dot');
 });
