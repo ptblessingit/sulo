@@ -16,7 +16,7 @@ Route::redirect('/pesan-terbitan/{lama}', '/pesan-terbitan')->where('lama', '.*'
 // Invoice yang dibuka penerima dari tautan WhatsApp (bertanda tangan, 60 hari).
 Route::get('/invoice/{invoice}', [InvoiceTerbitanController::class, 'publik'])->middleware(['signed', 'throttle:30,1'])->name('invoice-terbitan.publik');
 
-Route::middleware(['auth', 'can:invoice.lihat'])->prefix('admin/cetak/invoice-terbitan')->name('invoice-terbitan.')->group(function () {
+Route::middleware(['auth', 'can:invoice_terbitan.lihat'])->prefix('admin/cetak/invoice-terbitan')->name('invoice-terbitan.')->group(function () {
     Route::get('klasis/a5', [InvoiceTerbitanController::class, 'a5Klasis'])->name('a5-klasis');
     Route::get('klasis/dot-matrix', [InvoiceTerbitanController::class, 'dotKlasis'])->name('dot-klasis');
     Route::get('klasis/rekap', [InvoiceTerbitanController::class, 'rekap'])->name('rekap');

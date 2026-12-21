@@ -27,20 +27,31 @@ final class Izin
                 'produksi.catat' => 'Memajukan tahap produksi pesanan (potong, bordir, jahit, selesai)',
                 'laporan.lihat' => 'Melihat dan mengekspor laporan',
             ],
-            'Katalog dan pesanan' => [
-                'katalog.kelola' => 'Mengelola terbitan dan edisi, membuka dan menutup pemesanan edisi',
-                'harga_terbitan.kelola' => 'Menetapkan harga edisi terbitan dan kelas harga jemaat (Kota/Desa)',
-                'pesanan.lihat' => 'Melihat pesanan, pelanggan, langganan, dan surat penawaran',
-                'pesanan.catat' => 'Mencatat dan mengubah pesanan dan pelanggan',
-                'pesanan.verifikasi' => 'Memverifikasi atau mengonfirmasi pesanan',
-                'pesanan.kunci' => 'Mengunci pesanan',
-                'pesanan.buka_kunci' => 'Membuka kunci pesanan',
-                'pesanan.batal' => 'Membatalkan pesanan',
+            'Pesanan stola' => [
+                'pesanan.lihat' => 'Melihat pesanan stola, pelanggan, dan surat penawaran',
+                'pesanan.catat' => 'Mencatat dan mengubah pesanan stola dan pelanggan',
+                'pesanan.verifikasi' => 'Mengonfirmasi pesanan stola',
+                'pesanan.kunci' => 'Mengunci pesanan stola',
+                'pesanan.buka_kunci' => 'Membuka kunci pesanan stola',
+                'pesanan.batal' => 'Membatalkan pesanan stola',
             ],
-            'Keuangan' => [
-                'invoice.lihat' => 'Melihat invoice',
-                'invoice.buat' => 'Membuat dan mengirim invoice',
-                'pembayaran.catat' => 'Mencatat pembayaran',
+            'Terbitan & Distribusi' => [
+                'terbitan.lihat' => 'Melihat terbitan, edisi, kelas harga, pesanan jemaat, dan matriks',
+                'katalog.kelola' => 'Mengelola terbitan dan edisi, membuka dan menutup pemesanan edisi',
+                'harga_terbitan.kelola' => 'Menetapkan harga edisi (Kelas Kota dan Kelas Desa)',
+                'kelas_harga.kelola' => 'Menetapkan kelas harga jemaat (Kota/Desa)',
+                'terbitan_pesanan.catat' => 'Mencatat pesanan jemaat: impor Excel dan input massal',
+                'terbitan_pesanan.verifikasi' => 'Memverifikasi batch pesanan klasis',
+                'terbitan_pesanan.kunci' => 'Mengunci batch klasis (membekukan harga, siap ditagih)',
+                'terbitan_pesanan.buka_kunci' => 'Membuka kembali batch klasis ke Draft',
+                'invoice_terbitan.lihat' => 'Melihat, mencetak, dan mengirim invoice terbitan lewat WhatsApp',
+                'invoice_terbitan.buat' => 'Menerbitkan dan membatalkan invoice terbitan',
+                'pembayaran_terbitan.catat' => 'Mencatat pembayaran invoice terbitan',
+            ],
+            'Keuangan stola' => [
+                'invoice.lihat' => 'Melihat invoice pesanan stola',
+                'invoice.buat' => 'Membuat dan mengirim invoice pesanan stola',
+                'pembayaran.catat' => 'Mencatat pembayaran pesanan stola',
             ],
             'Pengiriman' => [
                 'pengiriman.lihat' => 'Melihat batch pengiriman',
@@ -70,7 +81,7 @@ final class Izin
     {
         $u = auth()->user();
 
-        return (bool) ($u?->can('pesanan.lihat') || $u?->can('katalog.kelola') || $u?->can('harga_terbitan.kelola'));
+        return (bool) ($u?->can('terbitan.lihat') || $u?->can('katalog.kelola') || $u?->can('harga_terbitan.kelola') || $u?->can('kelas_harga.kelola'));
     }
 
     public static function dikenal(string $izin): bool
@@ -91,7 +102,7 @@ final class Izin
      */
     public static function peranBawaan(): array
     {
-        $lihat = ['produksi.lihat', 'hpp.lihat', 'laporan.lihat', 'pesanan.lihat', 'invoice.lihat', 'pengiriman.lihat', 'organisasi.lihat'];
+        $lihat = ['produksi.lihat', 'hpp.lihat', 'laporan.lihat', 'pesanan.lihat', 'invoice.lihat', 'pengiriman.lihat', 'organisasi.lihat', 'terbitan.lihat', 'invoice_terbitan.lihat'];
 
         return [
             'admin' => [
@@ -104,25 +115,33 @@ final class Izin
                 'nama' => 'Pimpinan',
                 'keterangan' => 'Melihat semua data, menetapkan margin, mengunci, membuka kunci, dan membatalkan pesanan, membatalkan pengiriman.',
                 'semua_izin' => false,
-                'izin' => [...$lihat, 'margin.kelola', 'hpp.hapus', 'pesanan.kunci', 'pesanan.buka_kunci', 'pesanan.batal', 'pengiriman.batal', 'harga_terbitan.kelola'],
+                'izin' => [...$lihat, 'margin.kelola', 'hpp.hapus', 'pesanan.kunci', 'pesanan.buka_kunci', 'pesanan.batal', 'pengiriman.batal', 'harga_terbitan.kelola', 'kelas_harga.kelola', 'terbitan_pesanan.kunci', 'terbitan_pesanan.buka_kunci'],
             ],
             'petugas_pesanan' => [
                 'nama' => 'Petugas Pesanan',
                 'keterangan' => 'Katalog dan edisi, mencatat dan memverifikasi pesanan.',
                 'semua_izin' => false,
-                'izin' => ['katalog.kelola', 'pesanan.lihat', 'pesanan.catat', 'pesanan.verifikasi', 'organisasi.lihat'],
+                'izin' => ['katalog.kelola', 'pesanan.lihat', 'pesanan.catat', 'pesanan.verifikasi', 'organisasi.lihat',
+                    'terbitan.lihat', 'terbitan_pesanan.catat', 'terbitan_pesanan.verifikasi'],
+            ],
+            'petugas_terbitan' => [
+                'nama' => 'Petugas Terbitan',
+                'keterangan' => 'Hanya Terbitan & Distribusi: edisi, kelas harga jemaat, pesanan jemaat (impor, verifikasi), melihat dan mencetak invoice.',
+                'semua_izin' => false,
+                'izin' => ['terbitan.lihat', 'katalog.kelola', 'kelas_harga.kelola', 'terbitan_pesanan.catat', 'terbitan_pesanan.verifikasi', 'invoice_terbitan.lihat'],
             ],
             'keuangan' => [
                 'nama' => 'Keuangan',
                 'keterangan' => 'Invoice dan pembayaran; melihat pesanan dan HPP.',
                 'semua_izin' => false,
-                'izin' => ['invoice.lihat', 'invoice.buat', 'pembayaran.catat', 'pesanan.lihat', 'hpp.lihat', 'laporan.lihat', 'organisasi.lihat', 'harga_terbitan.kelola'],
+                'izin' => ['invoice.lihat', 'invoice.buat', 'pembayaran.catat', 'pesanan.lihat', 'hpp.lihat', 'laporan.lihat', 'organisasi.lihat', 'harga_terbitan.kelola',
+                    'kelas_harga.kelola', 'terbitan.lihat', 'terbitan_pesanan.kunci', 'invoice_terbitan.lihat', 'invoice_terbitan.buat', 'pembayaran_terbitan.catat'],
             ],
             'petugas_pengiriman' => [
                 'nama' => 'Petugas Gudang & Pengiriman',
                 'keterangan' => 'Menyiapkan dan mengirim batch, label, daftar kemasan, alamat penerima.',
                 'semua_izin' => false,
-                'izin' => ['pengiriman.lihat', 'pengiriman.siapkan', 'pengiriman.kirim', 'alamat.kelola', 'alamat.impor', 'pesanan.lihat', 'organisasi.lihat'],
+                'izin' => ['pengiriman.lihat', 'pengiriman.siapkan', 'pengiriman.kirim', 'alamat.kelola', 'alamat.impor', 'pesanan.lihat', 'organisasi.lihat', 'terbitan.lihat'],
             ],
             'petugas_produksi' => [
                 'nama' => 'Petugas Produksi',

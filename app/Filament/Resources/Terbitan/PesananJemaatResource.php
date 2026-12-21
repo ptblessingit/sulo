@@ -93,7 +93,7 @@ class PesananJemaatResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return (bool) auth()->user()?->can('pesanan.lihat');
+        return (bool) auth()->user()?->can('terbitan.lihat');
     }
 
     public static function canCreate(): bool

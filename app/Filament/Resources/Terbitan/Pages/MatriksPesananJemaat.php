@@ -29,7 +29,7 @@ class MatriksPesananJemaat extends Page
 
     public static function canAccess(array $parameters = []): bool
     {
-        return (bool) auth()->user()?->can('pesanan.lihat');
+        return (bool) auth()->user()?->can('terbitan.lihat');
     }
 
     public function mount(): void

@@ -64,7 +64,7 @@ class TagihanTerbitan extends Page implements HasTable
     {
         $u = auth()->user();
 
-        return (bool) ($u?->can('invoice.lihat') || $u?->can('pesanan.verifikasi') || $u?->can('pesanan.kunci'));
+        return (bool) ($u?->can('invoice_terbitan.lihat') || $u?->can('terbitan_pesanan.verifikasi') || $u?->can('terbitan_pesanan.kunci'));
     }
 
     public function mount(): void
@@ -144,15 +144,15 @@ class TagihanTerbitan extends Page implements HasTable
             'edisiAktif' => $edisi, 'kpi' => $kpi, 'batch' => $batch,
             'hitungBatch' => ['kunci' => $n(St::Locked), 'verifikasi' => $n(St::Verified), 'draft' => $n(St::Draft), 'total' => count($batch)],
             'hargaLengkap' => $edisi?->loadMissing('prices')->hargaLengkap() ?? false,
-            'boleh' => ['verifikasi' => auth()->user()->can('pesanan.verifikasi'), 'kunci' => auth()->user()->can('pesanan.kunci'),
-                'buka' => auth()->user()->can('pesanan.buka_kunci'), 'invoice' => auth()->user()->can('invoice.buat')],
+            'boleh' => ['verifikasi' => auth()->user()->can('terbitan_pesanan.verifikasi'), 'kunci' => auth()->user()->can('terbitan_pesanan.kunci'),
+                'buka' => auth()->user()->can('terbitan_pesanan.buka_kunci'), 'invoice' => auth()->user()->can('invoice_terbitan.buat')],
         ];
     }
 
     public function verifikasiAction(): Action
     {
         return Action::make('verifikasi')->label('Verifikasi')->size('sm')->color('gray')
-            ->authorize(fn () => auth()->user()->can('pesanan.verifikasi'))
+            ->authorize(fn () => auth()->user()->can('terbitan_pesanan.verifikasi'))
             ->action(function (array $arguments) {
                 try {
                     app(BatchKlasisService::class)->verifikasi($this->batch($arguments), $this->oleh());
@@ -166,7 +166,7 @@ class TagihanTerbitan extends Page implements HasTable
     public function kunciAction(): Action
     {
         return Action::make('kunci')->label('Kunci')->size('sm')
-            ->authorize(fn () => auth()->user()->can('pesanan.kunci'))
+            ->authorize(fn () => auth()->user()->can('terbitan_pesanan.kunci'))
             ->requiresConfirmation()->modalHeading('Kunci batch klasis?')
             ->modalDescription('Kelas dan harga setiap jemaat dibekukan ke pesanan. Setelah dikunci, pesanan klasis ini tidak bisa diubah lewat input massal atau formulir publik sampai dibuka kembali.')
             ->action(function (array $arguments) {
@@ -182,7 +182,7 @@ class TagihanTerbitan extends Page implements HasTable
     public function bukaKunciAction(): Action
     {
         return Action::make('bukaKunci')->label('Buka')->size('sm')->color('gray')
-            ->authorize(fn () => auth()->user()->can('pesanan.buka_kunci'))
+            ->authorize(fn () => auth()->user()->can('terbitan_pesanan.buka_kunci'))
             ->modalHeading('Buka kembali ke Draft')
             ->schema([TextInput::make('alasan')->label('Alasan')->required()->maxLength(255)])
             ->action(function (array $arguments, array $data) {
@@ -198,7 +198,7 @@ class TagihanTerbitan extends Page implements HasTable
     public function invoiceEdisiAction(): Action
     {
         return Action::make('invoiceEdisi')->label('Buat invoice')->size('sm')
-            ->authorize(fn () => auth()->user()->can('invoice.buat'))
+            ->authorize(fn () => auth()->user()->can('invoice_terbitan.buat'))
             ->requiresConfirmation()->modalHeading('Terbitkan invoice per edisi?')
             ->modalDescription('Satu invoice untuk setiap Jemaat/C.K./T.K. di klasis ini yang belum ditagih untuk edisi ini.')
             ->action(function (array $arguments) {
@@ -220,7 +220,7 @@ class TagihanTerbitan extends Page implements HasTable
         $edisi = fn () => PublicationEdition::where('year', $this->tahun)->orderBy('code')->pluck('code', 'id')->all();
 
         return Action::make('gabungan')->label('Invoice gabungan')->icon(Heroicon::OutlinedSquare2Stack)
-            ->authorize(fn () => auth()->user()->can('invoice.buat'))
+            ->authorize(fn () => auth()->user()->can('invoice_terbitan.buat'))
             ->modalHeading('Invoice gabungan')
             ->modalDescription('Satu invoice per Jemaat/C.K./T.K. berisi semua edisi yang dipilih. Hanya pesanan dari batch klasis yang sudah dikunci dan belum ditagih.')
             ->schema([
@@ -298,13 +298,13 @@ class TagihanTerbitan extends Page implements HasTable
                         ->url(fn (InvoiceTerbitan $r) => route('invoice-terbitan.dot', $r), shouldOpenInNewTab: true),
                 ])->label('Cetak')->icon(Heroicon::OutlinedPrinter)->button()->color('gray')->size('sm'),
                 Action::make('wa')->label('WhatsApp')->iconButton()->tooltip('Kirim lewat WhatsApp')->icon(Heroicon::OutlinedChatBubbleLeftEllipsis)->color('success')
-                    ->visible(fn (InvoiceTerbitan $r) => ! $r->batal() && InvoiceTerbitanService::nomorWa($r->kontak_telepon) !== null && auth()->user()->can('invoice.buat'))
+                    ->visible(fn (InvoiceTerbitan $r) => ! $r->batal() && InvoiceTerbitanService::nomorWa($r->kontak_telepon) !== null && auth()->user()->can('invoice_terbitan.lihat'))
                     ->url(fn (InvoiceTerbitan $r) => 'https://wa.me/'.InvoiceTerbitanService::nomorWa($r->kontak_telepon).'?text='.rawurlencode(
                         "Shalom, berikut invoice {$r->nomor} untuk {$r->penerima_nama} sebesar {$rp($r->sisa() ?: $r->total)}.\n"
                         .InvoiceTerbitanController::tautanPublik($r)."\nTerima kasih. - ".(Pengaturan::aktif()->nama_perusahaan ?: 'PT SULO')), shouldOpenInNewTab: true),
                 Action::make('bayar')->label('Catat bayar')->icon(Heroicon::OutlinedBanknotes)
                     ->visible(fn (InvoiceTerbitan $r) => ! $r->batal() && $r->sisa() > 0)
-                    ->authorize(fn () => auth()->user()->can('pembayaran.catat'))
+                    ->authorize(fn () => auth()->user()->can('pembayaran_terbitan.catat'))
                     ->modalHeading(fn (InvoiceTerbitan $r) => 'Pembayaran '.$r->nomor)
                     ->modalDescription(fn (InvoiceTerbitan $r) => 'Sisa tagihan '.$rp($r->sisa()))
                     ->schema(fn (InvoiceTerbitan $r) => [
@@ -324,7 +324,7 @@ class TagihanTerbitan extends Page implements HasTable
                     }),
                 Action::make('batal')->label('Batalkan')->iconButton()->tooltip('Batalkan invoice')->icon(Heroicon::OutlinedXCircle)->color('danger')
                     ->visible(fn (InvoiceTerbitan $r) => ! $r->batal() && $r->dibayar === 0)
-                    ->authorize(fn () => auth()->user()->can('invoice.buat'))
+                    ->authorize(fn () => auth()->user()->can('invoice_terbitan.buat'))
                     ->modalHeading(fn (InvoiceTerbitan $r) => 'Batalkan '.$r->nomor.'?')
                     ->modalDescription('Pesanannya bisa ditagih lagi dengan invoice baru. Nomor ini tidak dipakai ulang.')
                     ->schema([TextInput::make('alasan')->label('Alasan')->required()->maxLength(255)])

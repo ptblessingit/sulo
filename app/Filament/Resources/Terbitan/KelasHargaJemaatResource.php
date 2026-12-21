@@ -129,7 +129,7 @@ class KelasHargaJemaatResource extends Resource
 
     public static function bolehKelola(): bool
     {
-        return (bool) auth()->user()?->can('harga_terbitan.kelola');
+        return (bool) auth()->user()?->can('kelas_harga.kelola');
     }
 
     public static function canViewAny(): bool

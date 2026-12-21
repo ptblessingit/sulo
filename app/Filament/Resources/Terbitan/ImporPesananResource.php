@@ -67,7 +67,7 @@ class ImporPesananResource extends Resource
 
     public static function bolehKelola(): bool
     {
-        return (bool) auth()->user()?->can('pesanan.catat');
+        return (bool) auth()->user()?->can('terbitan_pesanan.catat');
     }
 
     public static function canViewAny(): bool
