@@ -4,8 +4,10 @@
     $pct = (int) round(($h['kota'] + $h['desa']) / $t * 100);
 @endphp
 <div class="sp">
-    @if ($h['total'] === 0)
-        <div class="sp-kartu sp-kosong">Belum ada data jemaat. Sinkronkan organisasi dari SIMPEG di menu Administrasi → Organisasi.</div>
+    @if ($h['total'] === 0 && ($h['lingkup'] ?? null))
+        <div class="sp-kartu sp-kosong">Tidak ada jemaat, C.K., atau T.K. di {{ $h['lingkup'] }} yang cocok dengan saringan.</div>
+    @elseif ($h['total'] === 0)
+        <div class="sp-kartu sp-kosong">Tidak ada jemaat yang cocok dengan saringan. Matikan "Hanya yang memesan" untuk melihat semua, atau sinkronkan organisasi dari SIMPEG.</div>
     @else
     <div class="sp-kelas-ringkas">
         <div class="sp-kaca sp-kelas-progres">
@@ -15,7 +17,7 @@
                 <div style="flex: {{ $h['desa'] }} 1 0; background: #2BB38A"></div>
                 <div style="flex: {{ $h['belum'] }} 1 0; background: #C9D1D6"></div>
             </div>
-            <span class="sp-kecil sp-redup">{{ $n($h['total']) }} Jemaat, C.K., dan T.K. aktif dari SIMPEG</span>
+            <span class="sp-kecil sp-redup">{{ $n($h['total']) }} Jemaat, C.K., dan T.K.{{ ($h['lingkup'] ?? null) ? ' di '.$h['lingkup'] : '' }} sesuai saringan</span>
         </div>
         <div class="sp-kartu sp-kelas-stat"><span class="sp-redup"><i style="background:#0F5163"></i>Kelas Kota</span><strong style="color:#0F5163">{{ $n($h['kota']) }}</strong><span class="sp-kecil sp-redup">memakai harga Kelas Kota</span></div>
         <div class="sp-kartu sp-kelas-stat"><span class="sp-redup"><i style="background:#2BB38A"></i>Kelas Desa</span><strong style="color:#17694F">{{ $n($h['desa']) }}</strong><span class="sp-kecil sp-redup">memakai harga Kelas Desa</span></div>

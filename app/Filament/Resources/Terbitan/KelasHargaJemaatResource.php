@@ -19,6 +19,7 @@ use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ViewColumn;
+use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
@@ -70,11 +71,11 @@ class KelasHargaJemaatResource extends Resource
                 ViewColumn::make('kelas_harga')->label('Kelas harga')->view('filament.terbitan.kolom-kelas-harga'),
             ])
             ->filters([
-                SelectFilter::make('wilayah')->label('Wilayah')
+                SelectFilter::make('wilayah')->label('Wilayah')->placeholder('Semua wilayah')
                     ->options(fn () => Organisasi::where('jenis', Organisasi::JENIS_WILAYAH)->orderBy('urutan')->orderBy('nama')->pluck('nama', 'id'))
                     ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null, fn ($q, $wilayah) => static::dalamKlasisAtauWilayah($q, 'induk_id', $wilayah))),
-                SelectFilter::make('klasis')->label('Klasis')->searchable()
-                    ->options(fn () => Organisasi::where('jenis', Organisasi::JENIS_KLASIS)->orderBy('urutan')->orderBy('nama')->pluck('nama', 'id'))
+                SelectFilter::make('klasis')->label('Klasis')->searchable()->placeholder('Semua klasis')
+                    ->options(fn ($livewire) => static::pilihanKlasis($livewire->tableFilters['wilayah']['value'] ?? null))
                     ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null, fn ($q, $klasis) => static::dalamKlasisAtauWilayah($q, 'id', $klasis))),
                 TernaryFilter::make('aktif')->default(true),
                 // Yang perlu diklasifikasi dulu: tempat pelayanan yang memesan di tahun berjalan.
@@ -83,6 +84,10 @@ class KelasHargaJemaatResource extends Resource
                         ->whereIn('publication_edition_id', PublicationEdition::where('year', app(RingkasanPesananService::class)->tahunBawaan())->select('id'))
                         ->select('organization_id'))),
             ])
+            // Wilayah dan klasis selalu tampil di atas tabel; langsung diterapkan saat dipilih.
+            ->filtersLayout(FiltersLayout::AboveContent)
+            ->filtersFormColumns(['default' => 1, 'md' => 2, 'xl' => 4])
+            ->deferFilters(false)
             ->toolbarActions([
                 BulkActionGroup::make([
                     static::massal(PublicationPriceClass::City),
@@ -167,6 +172,29 @@ class KelasHargaJemaatResource extends Resource
     }
 
     /** Tautan ke daftar kelas harga, disaring ke satu klasis dan tab "Belum". */
+    /**
+     * Pilihan klasis: kalau wilayah dipilih, hanya klasis di wilayah itu;
+     * kalau tidak, semua klasis dikelompokkan per wilayah.
+     *
+     * @return array<int|string, mixed>
+     */
+    public static function pilihanKlasis(int|string|null $wilayahId): array
+    {
+        $klasis = Organisasi::where('jenis', Organisasi::JENIS_KLASIS)
+            ->when($wilayahId, fn ($q) => $q->where('induk_id', $wilayahId))
+            ->orderBy('urutan')->orderBy('nama')->get(['id', 'nama', 'induk_id']);
+
+        if ($wilayahId) {
+            return $klasis->pluck('nama', 'id')->all();
+        }
+
+        $wilayah = Organisasi::where('jenis', Organisasi::JENIS_WILAYAH)->pluck('nama', 'id');
+
+        return $klasis->groupBy(fn ($k) => $wilayah[$k->induk_id] ?? 'Lainnya')
+            ->map(fn ($g) => $g->pluck('nama', 'id')->all())
+            ->sortKeys(SORT_NATURAL)->all();
+    }
+
     public static function urlBelumKlasis(?int $klasisId): string
     {
         $filters = ['aktif' => ['value' => true], 'memesan' => ['isActive' => true]];

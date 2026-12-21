@@ -13,6 +13,7 @@ use App\Domain\Publication\Services\PublicationCycleGuardService;
 use App\Domain\Publication\Services\PublicationEditionService;
 use App\Enums\PublicationEditionStatus;
 use App\Enums\PublicationPriceClass;
+use App\Filament\Resources\Terbitan\KelasHargaJemaatResource;
 use App\Filament\Resources\Terbitan\Pages\CreatePublication;
 use App\Filament\Resources\Terbitan\Pages\CreatePublicationEdition;
 use App\Filament\Resources\Terbitan\Pages\EditPublication;
@@ -227,6 +228,30 @@ class KatalogTerbitanTest extends TestCase
         $this->sebagai('petugas_pesanan');
         Livewire::test(ListPublicationEditions::class)->callTableAction('buka', $e)->assertHasNoTableActionErrors();
         $this->assertSame(PublicationEditionStatus::OpenForOrder, $e->fresh()->status);
+    }
+
+    public function test_kelas_harga_saringan_wilayah_klasis_di_atas_tabel(): void
+    {
+        $this->sebagai('keuangan');
+        app(CongregationPriceClassAssignmentService::class)->assign($this->org['elim']->uid, PublicationPriceClass::City);
+
+        // Tanpa wilayah: klasis dikelompokkan per wilayah. Dengan wilayah: hanya klasis di wilayah itu.
+        $this->assertSame(['Wilayah 1' => [$this->org['rantepao']->id => 'Klasis Rantepao'], 'Wilayah 2' => [$this->org['makale']->id => 'Klasis Makale']],
+            KelasHargaJemaatResource::pilihanKlasis(null));
+        $this->assertSame([$this->org['makale']->id => 'Klasis Makale'], KelasHargaJemaatResource::pilihanKlasis($this->org['w2']->id));
+
+        $lw = Livewire::test(ListKelasHargaJemaat::class)->filterTable('memesan', false)
+            ->assertSeeHtml('Semua wilayah')->assertSeeHtml('Semua klasis')
+            ->filterTable('klasis', $this->org['rantepao']->id)
+            ->assertSee('di Klasis Rantepao sesuai saringan');
+        $this->assertSame(['total' => 2, 'kota' => 1, 'desa' => 0, 'belum' => 1, 'lingkup' => 'Klasis Rantepao'], $lw->instance()->hitung());
+
+        // Pindah ke wilayah lain: klasis Rantepao dilepas agar tabel tidak kosong tanpa sebab.
+        $lw->set('tableFilters.wilayah.value', (string) $this->org['w2']->id)
+            ->assertSet('tableFilters.klasis.value', null)
+            ->assertCanSeeTableRecords([$this->org['sion']])
+            ->assertCanNotSeeTableRecords([$this->org['elim'], $this->org['ck']]);
+        $this->assertSame(1, $lw->instance()->hitung()['belum']);
     }
 
     public function test_kelas_harga_dari_layar_dengan_filter_klasis(): void
