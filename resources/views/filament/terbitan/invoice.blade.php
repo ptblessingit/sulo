@@ -27,9 +27,9 @@
     </div>
 
     <div class="sp-ringkas">
-        <div class="sp-kartu sp-kelas-stat"><span class="sp-redup">Total tagihan {{ $tahunAktif }}</span><strong>Rp {{ $n($kpi['total']) }}</strong><span class="sp-kecil sp-redup">{{ $n($kpi['jumlah']) }} invoice aktif</span></div>
+        <div class="sp-kartu sp-kelas-stat"><span class="sp-redup">Total tagihan {{ $tahunAktif }}</span><strong>Rp {{ $n($kpi['total']) }}</strong><span class="sp-kecil sp-redup">{{ $n($kpi['jumlah']) }} invoice aktif{{ $kpi['kredit'] ? ' · setelah '.$n($kpi['kredit']).' nota kredit' : '' }}</span></div>
         <div class="sp-kartu sp-kelas-stat"><span class="sp-redup">Sudah dibayar</span><strong style="color:#17694F">Rp {{ $n($kpi['dibayar']) }}</strong><span class="sp-kecil sp-redup">{{ $n($kpi['lunas']) }} invoice lunas</span></div>
-        <div class="sp-kartu sp-kelas-stat"><span class="sp-redup">Piutang</span><strong style="color:#A4362C">Rp {{ $n($kpi['total'] - $kpi['dibayar']) }}</strong><span class="sp-kecil sp-redup">{{ $n($kpi['jumlah'] - $kpi['lunas']) }} invoice belum lunas</span></div>
+        <div class="sp-kartu sp-kelas-stat"><span class="sp-redup">Piutang</span><strong style="color:#A4362C">Rp {{ $n($kpi['piutang']) }}</strong><span class="sp-kecil sp-redup">{{ $n($kpi['belum_lunas']) }} invoice belum lunas</span></div>
         <div class="sp-kartu sp-kelas-stat"><span class="sp-redup">Batch siap ditagih</span><strong style="color:#0F5163">{{ $hb['kunci'] }} <small class="sp-redup" style="font-size:15px;font-weight:500">dari {{ $hb['total'] }}</small></strong><span class="sp-kecil sp-redup">batch klasis {{ $edisiAktif?->code }} dikunci</span></div>
     </div>
 

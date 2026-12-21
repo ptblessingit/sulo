@@ -26,7 +26,7 @@ thead th { background: #F3F7F9; font-size: 8.5pt; color: #56656E; }
 <main>
     <span class="redup">{{ $set->nama_perusahaan ?: 'PT SULO' }} · Rekap invoice terbitan</span>
     <h1>{{ $judul }}</h1>
-    <span class="redup">{{ $aktif->count() }} invoice aktif · dicetak {{ now()->timezone('Asia/Makassar')->translatedFormat('d F Y H.i') }} WITA</span>
+    <span class="redup">{{ $aktif->count() }} dokumen aktif · dicetak {{ now()->timezone('Asia/Makassar')->translatedFormat('d F Y H.i') }} WITA</span>
     <table>
         <thead><tr><th style="width:5%">No</th><th style="width:21%">Nomor</th><th style="width:30%">Penerima</th><th style="width:16%">Edisi</th><th class="k" style="width:7%">Eks</th><th class="k" style="width:12%">Total</th><th style="width:9%">Status</th></tr></thead>
         <tbody>
@@ -34,11 +34,12 @@ thead th { background: #F3F7F9; font-size: 8.5pt; color: #56656E; }
             <tr @if ($inv->batal()) style="color:#8A959C;text-decoration:line-through" @endif>
                 <td>{{ $i + 1 }}</td><td class="mono" style="font-size:8.5pt">{{ $inv->nomor }}</td><td>{{ $inv->penerima_nama }}</td>
                 <td class="mono" style="font-size:8.5pt">{{ $inv->baris->pluck('kode_edisi')->implode(', ') }}</td>
-                <td class="k">{{ $rp($inv->baris->sum('jumlah')) }}</td><td class="k">{{ $rp($inv->total) }}</td><td>{{ $inv->statusBayar() }}</td>
+                <td class="k">{{ $inv->kredit() ? '−' : '' }}{{ $rp($inv->baris->sum('jumlah')) }}</td><td class="k">{{ $inv->kredit() ? '−' : '' }}{{ $rp($inv->total) }}</td><td>{{ $inv->statusBayar() }}</td>
             </tr>
         @endforeach
         </tbody>
-        <tfoot><tr><th colspan="4">Jumlah (tanpa yang dibatalkan)</th><td class="k">{{ $rp($aktif->sum(fn ($v) => $v->baris->sum('jumlah'))) }}</td><td class="k">{{ $rp($aktif->sum('total')) }}</td><td></td></tr>
+        @php $tanda = fn ($v) => $v->kredit() ? -1 : 1; @endphp
+        <tfoot><tr><th colspan="4">Jumlah bersih (tanpa yang dibatalkan, setelah nota kredit)</th><td class="k">{{ $rp($aktif->sum(fn ($v) => $tanda($v) * $v->baris->sum('jumlah'))) }}</td><td class="k">{{ $rp($aktif->sum(fn ($v) => $tanda($v) * $v->total)) }}</td><td></td></tr>
         <tr><th colspan="5" style="border-top:0;font-weight:400">Sudah dibayar</th><td class="k" style="border-top:0;font-weight:400">{{ $rp($aktif->sum('dibayar')) }}</td><td style="border-top:0"></td></tr></tfoot>
     </table>
     <div class="ttd"><div>Diserahkan oleh,<div class="garis">{{ $set->penanda_tangan_invoice ?: ' ' }}</div>{{ $set->nama_perusahaan ?: 'PT SULO' }}</div><div>Diterima oleh,<div class="garis">&nbsp;</div>{{ $judul }}</div></div>

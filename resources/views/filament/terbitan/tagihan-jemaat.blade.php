@@ -25,6 +25,14 @@
     @if ($ringkas['edisi_tanpa_harga'])
         <div class="sp-peringatan" style="margin:0">Harga Kelas Kota/Desa belum diisi untuk {{ implode(', ', $ringkas['edisi_tanpa_harga']) }}. Diisi oleh Keuangan atau Admin di menu Edisi terbitan.</div>
     @endif
+    @if ($ringkas['perlu_susulan'] + $ringkas['perlu_kredit'] > 0)
+        <div class="sp-peringatan" style="margin:0;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
+            <span>Pesanan diubah setelah ditagih:
+                {{ collect([$ringkas['perlu_susulan'] ? $n($ringkas['perlu_susulan']).' perlu invoice susulan' : null, $ringkas['perlu_kredit'] ? $n($ringkas['perlu_kredit']).' perlu nota kredit' : null])->filter()->implode(' · ') }}.
+                Diterbitkan oleh Keuangan.</span>
+            <button type="button" class="sp-tombol" wire:click="$set('tableFilters.status.value', 'perubahan')">Tampilkan</button>
+        </div>
+    @endif
     <div>{{ $this->table }}</div>
 </div>
 </x-filament-panels::page>

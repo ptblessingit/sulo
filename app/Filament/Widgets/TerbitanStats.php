@@ -49,10 +49,10 @@ class TerbitanStats extends StatsOverviewWidget
             ->url(TagihanTerbitan::canAccess() ? TagihanTerbitan::getUrl() : null);
 
         if (auth()->user()->can('invoice_terbitan.lihat')) {
-            $inv = InvoiceTerbitan::where('tahun', $tahun)->where('status', InvoiceTerbitan::TERBIT);
-            $piutang = (int) (clone $inv)->sum('total') - (int) (clone $inv)->sum('dibayar');
+            $ri = InvoiceTerbitan::ringkasTahun($tahun);
+            $piutang = $ri['piutang'];
             $stats[] = Stat::make('Piutang invoice', 'Rp '.$n($piutang))
-                ->description($n((clone $inv)->whereColumn('dibayar', '<', 'total')->count()).' invoice belum lunas')
+                ->description($n($ri['belum_lunas']).' invoice belum lunas')
                 ->color($piutang > 0 ? 'danger' : 'success')->url(TagihanTerbitan::getUrl());
         }
 

@@ -113,16 +113,16 @@ class TagihanTerbitan extends Page implements HasTable
     protected function getViewData(): array
     {
         $ringkasan = app(RingkasanPesananService::class)->ringkasan((int) $this->tahun);
-        $inv = InvoiceTerbitan::where('tahun', $this->tahun)->where('status', InvoiceTerbitan::TERBIT);
-        $kpi = ['total' => (int) (clone $inv)->sum('total'), 'dibayar' => (int) (clone $inv)->sum('dibayar'), 'jumlah' => (clone $inv)->count(),
-            'lunas' => (clone $inv)->whereColumn('dibayar', '>=', 'total')->count()];
+        $r = InvoiceTerbitan::ringkasTahun((int) $this->tahun);
+        $kpi = ['total' => $r['ditagih'], 'dibayar' => $r['dibayar'], 'jumlah' => $r['jumlah'], 'lunas' => $r['lunas'],
+            'piutang' => $r['piutang'], 'belum_lunas' => $r['belum_lunas'], 'kredit' => $r['kredit']];
 
         $batch = [];
         $edisi = $this->edisi ? PublicationEdition::with('publication')->find($this->edisi) : null;
         if ($edisi) {
             $layanan = app(BatchKlasisService::class);
-            $ditagih = InvoiceTerbitanBaris::where('publication_edition_id', $edisi->id)
-                ->whereHas('invoice', fn ($q) => $q->where('status', InvoiceTerbitan::TERBIT))->pluck('publication_edition_order_id')->flip();
+            $ditagih = collect(app(InvoiceTerbitanService::class)->tertagih(
+                InvoiceTerbitanBaris::where('publication_edition_id', $edisi->id)->distinct()->pluck('publication_edition_order_id')));
             $semua = PublicationOrderBatch::where('publication_edition_id', $edisi->id)->get();
             $klasis = Organisasi::with('induk')->whereIn('uid', $semua->pluck('klasis_organization_id'))->get()->keyBy('uid');
             foreach ($semua as $b) {
@@ -132,7 +132,7 @@ class TagihanTerbitan extends Page implements HasTable
                     'id' => $b->id, 'klasis' => $k?->nama ?? 'Klasis tidak ditemukan', 'klasis_uid' => $b->klasis_organization_id, 'wilayah' => $k?->induk?->nama,
                     'urut' => [(int) ($k?->induk?->urutan ?? 9999), (int) ($k?->urutan ?? 9999), $k?->nama],
                     'status' => $b->status, 'penerima' => $pesanan->count(), 'eksemplar' => (int) $pesanan->sum('quantity'),
-                    'ditagih' => $pesanan->filter(fn ($o) => $ditagih->has($o->id))->count(),
+                    'ditagih' => $pesanan->filter(fn ($o) => ($ditagih[$o->id] ?? 0) >= $o->quantity)->count(),
                     'tanpa_kelas' => $b->status === St::Locked ? 0 : $layanan->tanpaKelas($b)->count(),
                 ];
             }
@@ -260,29 +260,43 @@ class TagihanTerbitan extends Page implements HasTable
         $rp = fn ($state) => 'Rp '.number_format((int) $state, 0, ',', '.');
 
         return $table
-            ->query(fn () => InvoiceTerbitan::query()->with('baris')->where('tahun', $this->tahun))
+            ->query(fn () => InvoiceTerbitan::query()->with(['baris', 'asal'])->where('tahun', $this->tahun))
             ->heading('Invoice '.$this->tahun)
             ->defaultSort('nomor', 'desc')
             ->columns([
-                TextColumn::make('nomor')->label('Nomor')->searchable()->sortable()->fontFamily('mono')->weight('semibold'),
+                TextColumn::make('nomor')->label('Nomor')->searchable()->sortable()->fontFamily('mono')->weight('semibold')
+                    ->description(fn (InvoiceTerbitan $r) => match (true) {
+                        $r->kredit() => 'Nota kredit · mengurangi '.$r->asal?->nomor,
+                        $r->susulan() => 'Invoice susulan',
+                        default => null,
+                    }),
                 TextColumn::make('penerima_nama')->label('Penerima')->searchable()->sortable()
                     ->description(fn (InvoiceTerbitan $r) => $r->klasis_nama.($r->kelas_harga ? ' · Kelas '.($r->kelas_harga === 'CITY' ? 'Kota' : 'Desa') : '')),
                 TextColumn::make('edisi')->label('Edisi')->state(fn (InvoiceTerbitan $r) => $r->baris->pluck('kode_edisi')->all())->badge()->color('gray'),
-                TextColumn::make('total')->label('Total')->formatStateUsing($rp)->alignEnd()->sortable(),
+                TextColumn::make('total')->label('Total')->alignEnd()->sortable()
+                    ->formatStateUsing(fn ($state, InvoiceTerbitan $record) => ($record->kredit() ? '− ' : '').$rp($state))
+                    ->color(fn (InvoiceTerbitan $r) => $r->kredit() ? 'warning' : null)
+                    ->description(fn (InvoiceTerbitan $r) => $r->dikreditkan > 0 ? 'Bersih '.$rp($r->tagihanBersih()) : null),
                 TextColumn::make('bayar')->label('Status')->state(fn (InvoiceTerbitan $r) => $r->statusBayar())->badge()
                     ->color(fn (string $state) => match ($state) {
-                        'Lunas' => 'success', 'Dibayar sebagian' => 'warning', 'Dibatalkan' => 'gray', default => 'danger'
+                        'Lunas' => 'success', 'Dibayar sebagian', 'Lebih bayar' => 'warning', 'Dibatalkan', 'Nota kredit', 'Dikreditkan penuh' => 'gray', default => 'danger'
                     })
-                    ->description(fn (InvoiceTerbitan $r) => $r->dibayar > 0 && ! $r->batal() && $r->sisa() > 0 ? 'Sisa '.$rp($r->sisa()) : null),
+                    ->description(fn (InvoiceTerbitan $r) => match (true) {
+                        $r->lebihBayar() > 0 => 'Lebih '.$rp($r->lebihBayar()),
+                        $r->dibayar > 0 && ! $r->batal() && $r->sisa() > 0 => 'Sisa '.$rp($r->sisa()),
+                        default => null,
+                    }),
                 TextColumn::make('tanggal')->label('Tanggal')->date('d M Y')->sortable()->toggleable(),
             ])
             ->filters([
                 SelectFilter::make('klasis')->label('Klasis')->attribute('klasis_organization_id')->searchable()
                     ->options(fn () => InvoiceTerbitan::where('tahun', $this->tahun)->orderBy('klasis_nama')->pluck('klasis_nama', 'klasis_organization_id')->all()),
-                SelectFilter::make('status_bayar')->label('Status')->options(['belum' => 'Belum lunas', 'lunas' => 'Lunas', 'batal' => 'Dibatalkan'])
+                SelectFilter::make('status_bayar')->label('Status')->options(['belum' => 'Belum lunas', 'lunas' => 'Lunas', 'lebih' => 'Lebih bayar', 'kredit' => 'Nota kredit', 'batal' => 'Dibatalkan'])
                     ->query(fn ($query, array $data) => match ($data['value'] ?? null) {
-                        'belum' => $query->where('status', InvoiceTerbitan::TERBIT)->whereColumn('dibayar', '<', 'total'),
-                        'lunas' => $query->where('status', InvoiceTerbitan::TERBIT)->whereColumn('dibayar', '>=', 'total'),
+                        'belum' => $query->belumLunas(),
+                        'lunas' => $query->lunas(),
+                        'lebih' => $query->tagihanAktif()->whereRaw('dibayar + dikreditkan > total'),
+                        'kredit' => $query->where('status', InvoiceTerbitan::TERBIT)->where('jenis', InvoiceTerbitan::KREDIT),
                         'batal' => $query->where('status', InvoiceTerbitan::BATAL),
                         default => $query,
                     }),
@@ -308,7 +322,9 @@ class TagihanTerbitan extends Page implements HasTable
                 Action::make('wa')->label('WhatsApp')->iconButton()->tooltip('Kirim lewat WhatsApp')->icon(Heroicon::OutlinedChatBubbleLeftEllipsis)->color('success')
                     ->visible(fn (InvoiceTerbitan $r) => ! $r->batal() && InvoiceTerbitanService::nomorWa($r->kontak_telepon) !== null && auth()->user()->can('invoice_terbitan.lihat'))
                     ->url(fn (InvoiceTerbitan $r) => 'https://wa.me/'.InvoiceTerbitanService::nomorWa($r->kontak_telepon).'?text='.rawurlencode(
-                        "Shalom, berikut invoice {$r->nomor} untuk {$r->penerima_nama} sebesar {$rp($r->sisa() ?: $r->total)}.\n"
+                        ($r->kredit()
+                            ? "Shalom, berikut nota kredit {$r->nomor} untuk {$r->penerima_nama} sebesar {$rp($r->total)} yang mengurangi invoice {$r->asal?->nomor}.\n"
+                            : "Shalom, berikut invoice {$r->nomor} untuk {$r->penerima_nama} sebesar {$rp($r->sisa() ?: $r->tagihanBersih())}.\n")
                         .InvoiceTerbitanController::tautanPublik($r)."\nTerima kasih. - ".(Pengaturan::aktif()->nama_perusahaan ?: 'PT SULO')), shouldOpenInNewTab: true),
                 Action::make('bayar')->label('Catat bayar')->icon(Heroicon::OutlinedBanknotes)
                     ->visible(fn (InvoiceTerbitan $r) => ! $r->batal() && $r->sisa() > 0)
@@ -330,11 +346,13 @@ class TagihanTerbitan extends Page implements HasTable
                             $this->gagal($e);
                         }
                     }),
-                Action::make('batal')->label('Batalkan')->iconButton()->tooltip('Batalkan invoice')->icon(Heroicon::OutlinedXCircle)->color('danger')
+                Action::make('batal')->label('Batalkan')->iconButton()->tooltip(fn (InvoiceTerbitan $r) => $r->kredit() ? 'Batalkan nota kredit' : 'Batalkan invoice')->icon(Heroicon::OutlinedXCircle)->color('danger')
                     ->visible(fn (InvoiceTerbitan $r) => ! $r->batal() && $r->dibayar === 0)
                     ->authorize(fn () => auth()->user()->can('invoice_terbitan.buat'))
                     ->modalHeading(fn (InvoiceTerbitan $r) => 'Batalkan '.$r->nomor.'?')
-                    ->modalDescription('Pesanannya bisa ditagih lagi dengan invoice baru. Nomor ini tidak dipakai ulang.')
+                    ->modalDescription(fn (InvoiceTerbitan $r) => $r->kredit()
+                        ? 'Invoice '.$r->asal?->nomor.' kembali ditagih penuh dan pengurangannya muncul lagi sebagai "perlu nota kredit". Nomor ini tidak dipakai ulang.'
+                        : 'Pesanannya bisa ditagih lagi dengan invoice baru. Nomor ini tidak dipakai ulang.')
                     ->schema([TextInput::make('alasan')->label('Alasan')->required()->maxLength(255)])
                     ->action(function (InvoiceTerbitan $record, array $data) {
                         try {

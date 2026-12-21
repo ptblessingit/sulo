@@ -28,14 +28,15 @@ class TagihanJemaatService
             return $this->cache[$tahun];
         }
         $edisi = PublicationEdition::with(['publication', 'prices'])->where('year', $tahun)->orderBy('code')->get()->keyBy('id');
-        $pesanan = PublicationEditionOrder::whereIn('publication_edition_id', $edisi->keys())->where('quantity', '>', 0)->get();
+        // Termasuk pesanan yang dikurangi menjadi 0 setelah ditagih (perlu nota kredit).
+        $pesanan = PublicationEditionOrder::whereIn('publication_edition_id', $edisi->keys())
+            ->where(fn ($q) => $q->where('quantity', '>', 0)->orWhereIn('id', InvoiceTerbitanBaris::select('publication_edition_order_id')))->get();
         $uid = $pesanan->pluck('organization_id')->unique();
         $org = Organisasi::with('induk.induk.induk')->whereIn('uid', $uid)->get()->keyBy('uid');
         $kelas = PublicationCongregationPriceClass::whereIn('organization_id', $uid)->get()->keyBy('organization_id');
         $kunci = PublicationOrderBatch::whereIn('publication_edition_id', $edisi->keys())->where('status', St::Locked->value)->get()
             ->map(fn ($b) => $b->publication_edition_id.'|'.$b->klasis_organization_id)->flip();
-        $ditagih = InvoiceTerbitanBaris::whereIn('publication_edition_order_id', $pesanan->pluck('id'))
-            ->whereHas('invoice', fn ($q) => $q->where('status', InvoiceTerbitan::TERBIT))->pluck('invoice_terbitan_id', 'publication_edition_order_id');
+        $tertagih = app(InvoiceTerbitanService::class)->tertagih($pesanan->pluck('id'));
         $inv = InvoiceTerbitan::where('tahun', $tahun)->where('status', InvoiceTerbitan::TERBIT)->whereIn('organization_id', $uid)->get()->groupBy('organization_id');
 
         $hasil = [];
@@ -48,10 +49,18 @@ class TagihanJemaatService
                 $dikunci = $k && $kunci->has($e->id.'|'.$k->uid) && $r->unit_price_snapshot !== null;
                 $kls = $dikunci ? $r->price_class_snapshot : $kelas->get($u)?->price_class;
                 $harga = $dikunci ? (int) $r->unit_price_snapshot : ($kls ? $e->harga($kls) : null);
+                $t = $tertagih[$r->id] ?? 0;
+                if ((int) $r->quantity === 0 && $t === 0) {
+                    continue;
+                }
                 $baris[] = [
                     'order_id' => $r->id, 'edisi_id' => $e->id, 'kode' => $e->code, 'nama' => $e->name, 'jumlah' => (int) $r->quantity,
                     'kelas' => $kls?->value, 'harga' => $harga, 'subtotal' => $harga === null ? null : $harga * (int) $r->quantity,
-                    'dikunci' => $dikunci, 'diinvoice' => $ditagih->has($r->id),
+                    'dikunci' => $dikunci, 'tertagih' => $t, 'diinvoice' => $t > 0 && $t >= (int) $r->quantity,
+                    // Diubah setelah ditagih: tambahan (susulan) atau pengurangan (nota kredit).
+                    'susulan_eks' => $t > 0 && $dikunci ? max(0, (int) $r->quantity - $t) : 0,
+                    'kredit_eks' => max(0, $t - (int) $r->quantity),
+                    'kredit_rp' => max(0, $t - (int) $r->quantity) * (int) $r->unit_price_snapshot,
                 ];
             }
             $daftarInv = $inv->get($u, collect());
@@ -64,10 +73,15 @@ class TagihanJemaatService
                 'tanpa_kelas' => collect($baris)->contains(fn ($b) => $b['kelas'] === null),
                 'edisi_tanpa_harga' => collect($baris)->filter(fn ($b) => $b['kelas'] !== null && $b['harga'] === null)->pluck('kode')->values()->all(),
                 'perkiraan' => collect($baris)->contains(fn ($b) => ! $b['dikunci']),
-                'siap_invoice' => collect($baris)->contains(fn ($b) => $b['dikunci'] && ! $b['diinvoice']),
-                'semua_diinvoice' => collect($baris)->every(fn ($b) => $b['diinvoice']),
-                'diinvoice' => (int) $daftarInv->sum('total'), 'dibayar' => (int) $daftarInv->sum('dibayar'),
-                'invoice' => $daftarInv->pluck('nomor', 'id')->all(),
+                'siap_invoice' => collect($baris)->contains(fn ($b) => $b['dikunci'] && $b['jumlah'] > $b['tertagih']),
+                'semua_diinvoice' => collect($baris)->every(fn ($b) => $b['diinvoice']) && collect($baris)->sum('kredit_eks') === 0,
+                'susulan_eks' => (int) collect($baris)->sum('susulan_eks'),
+                'kredit_eks' => (int) collect($baris)->sum('kredit_eks'), 'kredit_rp' => (int) collect($baris)->sum('kredit_rp'),
+                // Tagihan bersih: invoice aktif dikurangi nota kreditnya.
+                'diinvoice' => (int) $daftarInv->where('jenis', InvoiceTerbitan::TAGIHAN)->sum(fn ($i) => $i->tagihanBersih()),
+                'dibayar' => (int) $daftarInv->sum('dibayar'),
+                'lebih_bayar' => (int) $daftarInv->sum(fn ($i) => $i->lebihBayar()),
+                'invoice' => $daftarInv->sortBy('nomor')->pluck('nomor', 'id')->all(),
             ];
         }
 

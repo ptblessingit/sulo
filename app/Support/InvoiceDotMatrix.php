@@ -23,11 +23,11 @@ class InvoiceDotMatrix
     {
         $rp = fn (int $v) => number_format($v, 0, ',', '.');
         $L = [];
-        $L[] = self::kr(mb_strtoupper((string) $set->nama_perusahaan ?: 'PT SULO'), 'INVOICE');
+        $L[] = self::kr(mb_strtoupper((string) $set->nama_perusahaan ?: 'PT SULO'), $inv->judul().($inv->susulan() ? ' SUSULAN' : ''));
         $alamat = array_values(array_filter(preg_split('/\R/', (string) $set->alamat_perusahaan) ?: []));
         $L[] = self::kr($alamat[0] ?? '', 'No : '.$inv->nomor);
         $L[] = self::kr($set->telepon_perusahaan ? 'Telp. '.$set->telepon_perusahaan : ($alamat[1] ?? ''), 'Tgl: '.$inv->tanggal->format('d-m-Y'));
-        $L[] = self::kr('', $inv->jatuh_tempo ? 'Jatuh tempo: '.$inv->jatuh_tempo->format('d-m-Y') : '');
+        $L[] = self::kr('', $inv->kredit() ? 'Mengurangi: '.$inv->asal?->nomor : ($inv->jatuh_tempo ? 'Jatuh tempo: '.$inv->jatuh_tempo->format('d-m-Y') : ''));
         $L[] = str_repeat('=', self::LEBAR);
         $L[] = self::potong('Kepada : '.$inv->penerima_nama);
         $L[] = self::kr(self::potong('         '.$inv->klasis_nama.($inv->wilayah_nama ? ' - '.$inv->wilayah_nama : ''), 58),
@@ -40,14 +40,29 @@ class InvoiceDotMatrix
                 $b->jumlah, $rp($b->harga), $rp($b->subtotal));
         }
         $L[] = str_repeat('-', self::LEBAR);
-        $L[] = self::kr('', 'TOTAL  Rp '.$rp($inv->total));
-        foreach (self::bungkus('Terbilang: '.Terbilang::rupiah($inv->total)) as $t) {
+        if ($inv->kredit()) {
+            $L[] = self::kr('', 'TOTAL PENGURANG  Rp '.$rp($inv->total));
+        } else {
+            $L[] = self::kr('', 'TOTAL  Rp '.$rp($inv->total));
+            foreach ($inv->notaKredit as $nk) {
+                $L[] = self::kr('', 'Nota kredit '.$nk->nomor.'  -Rp '.$rp($nk->total));
+            }
+            if ($inv->dikreditkan > 0) {
+                $L[] = self::kr('', 'TAGIHAN BERSIH  Rp '.$rp($inv->tagihanBersih()));
+            }
+        }
+        foreach (self::bungkus('Terbilang: '.Terbilang::rupiah($inv->kredit() ? $inv->total : $inv->tagihanBersih())) as $t) {
             $L[] = $t;
         }
         $L[] = '';
-        $rek = array_values(array_filter(preg_split('/\R/', (string) $set->rekening_bank) ?: []));
-        $L[] = self::kr(self::potong('Pembayaran: '.($rek[0] ?? '[REKENING DI PENGATURAN]'), 58), 'Hormat kami,');
-        $L[] = self::potong('            '.($rek[1] ?? 'Tulis nomor invoice di berita transfer.'), 58);
+        if ($inv->kredit()) {
+            $L[] = self::kr(self::potong('Mengurangi tagihan invoice '.$inv->asal?->nomor.'.', 58), 'Hormat kami,');
+            $L[] = self::potong('Alasan: '.($inv->metadata['alasan'] ?? 'pesanan dikurangi'), 58);
+        } else {
+            $rek = array_values(array_filter(preg_split('/\R/', (string) $set->rekening_bank) ?: []));
+            $L[] = self::kr(self::potong('Pembayaran: '.($rek[0] ?? '[REKENING DI PENGATURAN]'), 58), 'Hormat kami,');
+            $L[] = self::potong('            '.($rek[1] ?? 'Tulis nomor invoice di berita transfer.'), 58);
+        }
         $L[] = '';
         $L[] = self::kr('', '____________________');
         $L[] = self::kr('Lembar 1: Jemaat   Lembar 2: Arsip PT SULO', self::potong((string) ($set->penanda_tangan_invoice ?: 'Keuangan PT SULO'), 20));

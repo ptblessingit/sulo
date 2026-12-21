@@ -154,7 +154,7 @@ class PeranIzinTest extends TestCase
 
         Livewire::test(EditPeran::class, ['record' => $peran->getRouteKey()])
             ->assertFormSet(['izin__pesanan_stola' => ['pesanan.lihat', 'pesanan.catat', 'pesanan.verifikasi'],
-                'izin__terbitan_distribusi' => ['katalog.kelola', 'terbitan.lihat', 'terbitan_pesanan.catat', 'terbitan_pesanan.verifikasi']])
+                'izin__terbitan_distribusi' => ['katalog.kelola', 'terbitan.lihat', 'terbitan_pesanan.catat', 'terbitan_pesanan.ubah', 'terbitan_pesanan.verifikasi']])
             ->fillForm(['izin__pengiriman' => ['pengiriman.lihat']])
             ->call('save')
             ->assertHasNoFormErrors();

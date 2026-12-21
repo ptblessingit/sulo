@@ -9,12 +9,14 @@ use App\Domain\Publication\Services\CongregationPriceClassAssignmentService;
 use App\Domain\Publication\Services\InvoiceTerbitanService;
 use App\Domain\Publication\Services\PublicationOrderBatchService;
 use App\Domain\Publication\Services\TagihanJemaatService;
+use App\Domain\Publication\Services\UbahPesananService;
 use App\Enums\PublicationOrderBatchStatus as St;
 use App\Enums\PublicationPriceClass;
 use App\Filament\Pages\TagihanJemaat;
 use App\Filament\Pages\TagihanTerbitan;
 use App\Filament\Resources\Terbitan\KelasHargaJemaatResource;
 use App\Filament\Resources\Terbitan\Pages\ListKelasHargaJemaat;
+use App\Filament\Resources\Terbitan\Pages\ListPesananJemaat;
 use App\Http\Controllers\InvoiceTerbitanController;
 use App\Models\InvoiceTerbitan;
 use App\Models\Organisasi;
@@ -22,6 +24,7 @@ use App\Models\Pengaturan;
 use App\Models\Publication;
 use App\Models\PublicationEdition;
 use App\Models\PublicationOrderBatch;
+use App\Models\PublicationOrderChange;
 use App\Models\User;
 use App\Support\InvoiceDotMatrix;
 use App\Support\Terbilang;
@@ -293,5 +296,141 @@ class InvoiceTerbitanTest extends TestCase
 
         $this->actingAs(User::factory()->peran('petugas_terbitan')->create());
         Livewire::test(TagihanJemaat::class)->assertTableActionHidden('terbitkan', $this->org['sion']);
+    }
+
+    // ---- Ubah pesanan atas permintaan customer ----
+
+    private function ubah(PublicationEdition $e, string $org, int $jumlah, string $alasan = 'Permintaan Majelis lewat WA'): array
+    {
+        return app(UbahPesananService::class)->ubah($e, $this->org[$org]->uid, $jumlah, $alasan);
+    }
+
+    public function test_ubah_pesanan_draft_dan_batch_terkunci_dengan_harga_tetap(): void
+    {
+        // Draft: langsung, tanpa harga beku.
+        $h = $this->ubah($this->rh, 'elim', 15);
+        $this->assertSame([12, 15, St::Draft, null], [$h['lama'], $h['baru'], $h['status_batch'], $h['dampak']]);
+        $c = PublicationOrderChange::where('organization_id', $this->org['elim']->uid)->where('publication_edition_id', $this->rh->id)->where('source', UbahPesananService::SUMBER)->first();
+        $this->assertSame([UbahPesananService::SUMBER, 'Permintaan Majelis lewat WA', 3], [$c->source, $c->reason, $c->quantity_delta]);
+
+        // Terkunci: harga tetap walau harga edisi berubah; subtotal dihitung ulang.
+        $this->kunciSemua();
+        $this->mj->prices()->where('price_class', 'CITY')->update(['unit_price' => 99999]);
+        $h = $this->ubah($this->mj, 'elim', 25);
+        $o = $this->mj->orders()->where('organization_id', $this->org['elim']->uid)->first();
+        $this->assertSame([St::Locked, 45000, 45000, 1125000], [$h['status_batch'], $h['harga'], (int) $o->unit_price_snapshot, (int) $o->subtotal]);
+
+        // Pesanan baru di batch terkunci langsung dibekukan dengan kelas saat ini.
+        $baru = Organisasi::create(['uid' => (string) Str::uuid(), 'nama' => 'Jemaat Baru', 'jenis' => 'congregation', 'induk_id' => $this->org['k']->id, 'aktif' => true]);
+        $this->org['baru'] = $baru;
+        try {
+            $this->ubah($this->mj, 'baru', 3);
+            $this->fail('Tanpa kelas harga seharusnya ditolak');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('belum memiliki kelas harga', collect($e->errors())->flatten()->first());
+        }
+        app(CongregationPriceClassAssignmentService::class)->assign($baru->uid, PublicationPriceClass::Village);
+        $this->ubah($this->mj, 'baru', 3);
+        $o = $this->mj->orders()->where('organization_id', $baru->uid)->first();
+        $this->assertSame(['VILLAGE', 40000, 120000], [$o->price_class_snapshot->value, (int) $o->unit_price_snapshot, (int) $o->subtotal]);
+
+        // Alasan wajib; jumlah sama ditolak.
+        foreach ([[25, ''], [25, 'sama']] as [$j, $a]) {
+            try {
+                $this->ubah($this->mj, 'elim', $j, $a);
+                $this->fail('Seharusnya ditolak');
+            } catch (ValidationException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function test_invoice_susulan_dan_nota_kredit_tanpa_mengubah_invoice_lama(): void
+    {
+        $this->kunciSemua();
+        $svc = app(InvoiceTerbitanService::class);
+        $k = $this->org['k']->uid;
+        $elim = $this->org['elim']->uid;
+        [$asal] = collect($svc->terbitkan($k, [$this->mj->id], false, null))->where('organization_id', $elim)->values()->all();
+        $this->assertSame(900000, $asal->total);
+
+        // Tambah 5: perlu susulan, invoice lama tetap.
+        $h = $this->ubah($this->mj, 'elim', 25);
+        $this->assertSame(['susulan', 5, 225000, 20], [$h['dampak'], $h['selisih_eks'], $h['selisih_rp'], $h['tertagih']]);
+        $t = app(TagihanJemaatService::class)->satu(2027, $elim);
+        $this->assertSame([5, true], [$t['susulan_eks'], $t['siap_invoice']]);
+        [$susulan] = $svc->terbitkan($k, [$this->mj->id], false, null, $elim);
+        $this->assertSame([225000, 5, true], [$susulan->total, $susulan->baris->first()->jumlah, $susulan->susulan()]);
+        $this->assertSame(900000, $asal->fresh()->total);
+        $this->assertSame(25, $svc->tertagih([$susulan->baris->first()->publication_edition_order_id])[$susulan->baris->first()->publication_edition_order_id]);
+
+        // Invoice asal dibayar penuh, lalu customer mengurangi menjadi 18 (−7).
+        $svc->catatBayar($asal, 900000, '2027-01-10', 'TRANSFER', null, null, null);
+        $h = $this->ubah($this->mj, 'elim', 18, 'Anggota pindah, kurangi 7');
+        $this->assertSame(['kredit', -7, -315000], [$h['dampak'], $h['selisih_eks'], $h['selisih_rp']]);
+        $t = app(TagihanJemaatService::class)->satu(2027, $elim);
+        $this->assertSame([7, 315000], [$t['kredit_eks'], $t['kredit_rp']]);
+
+        // Nota kredit: dibebankan ke invoice terbaru dulu (susulan 5), sisanya ke asal (2).
+        $nk = $svc->terbitkanKredit(2027, $elim, 'Anggota pindah, kurangi 7', null);
+        $this->assertCount(2, $nk);
+        $this->assertSame(['SL-NK-2027-000001', $susulan->id, 225000], [$nk[0]->nomor, $nk[0]->invoice_asal_id, $nk[0]->total]);
+        $this->assertSame(['SL-NK-2027-000002', $asal->id, 90000], [$nk[1]->nomor, $nk[1]->invoice_asal_id, $nk[1]->total]);
+        $asal->refresh();
+        $this->assertSame([90000, 810000, 0, 90000, 'Lebih bayar'], [$asal->dikreditkan, $asal->tagihanBersih(), $asal->sisa(), $asal->lebihBayar(), $asal->statusBayar()]);
+        $this->assertSame('Dikreditkan penuh', $susulan->fresh()->statusBayar());
+        $t = app(TagihanJemaatService::class)->satu(2027, $elim);
+        $this->assertSame([0, 0, 18 * 45000, 90000], [$t['kredit_eks'], $t['susulan_eks'], $t['diinvoice'], $t['lebih_bayar']]);
+
+        // Nota kredit tidak menerima pembayaran; invoice asal tidak bisa dibatalkan selama ada nota kredit.
+        foreach ([fn () => $svc->catatBayar($nk[0], 1000, '2027-01-11', 'TRANSFER', null, null, null), fn () => $svc->batalkan($susulan->fresh(), 'x', null)] as $f) {
+            try {
+                $f();
+                $this->fail('Seharusnya ditolak');
+            } catch (ValidationException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+
+        // Batalkan nota kredit: invoice asal kembali penuh, pengurangan muncul lagi.
+        $svc->batalkan($nk[1], 'Salah hitung', null);
+        $this->assertSame(0, $asal->fresh()->dikreditkan);
+        $this->assertSame(2, (new TagihanJemaatService)->satu(2027, $elim)['kredit_eks']);
+
+        // Cetak.
+        $teks = InvoiceDotMatrix::teks($nk[0]->load('baris'), Pengaturan::aktif());
+        $this->assertStringContainsString('NOTA KREDIT', $teks);
+        $this->assertStringContainsString('TOTAL PENGURANG  Rp 225.000', $teks);
+        $this->assertStringContainsString('Mengurangi: '.$susulan->nomor, $teks);
+        $this->actingAs(User::factory()->peran('keuangan')->create());
+        $this->get(route('invoice-terbitan.a5', $nk[0]))->assertOk()->assertSee('NOTA KREDIT')->assertSee($susulan->nomor);
+        $this->get(route('invoice-terbitan.a5', $susulan))->assertOk()->assertSee('Invoice susulan')->assertSee($nk[0]->nomor)->assertSee('Tagihan bersih');
+    }
+
+    public function test_layar_ubah_dan_tambah_pesanan_lalu_nota_kredit_dari_tagihan(): void
+    {
+        $this->kunciSemua();
+        app(InvoiceTerbitanService::class)->terbitkan($this->org['k']->uid, [$this->mj->id], false, null);
+        $o = $this->mj->orders()->where('organization_id', $this->org['elim']->uid)->first();
+
+        $this->actingAs(User::factory()->peran('petugas_terbitan')->create());
+        Livewire::withQueryParams(['tahun' => 2027, 'edisi' => $this->mj->id])->test(ListPesananJemaat::class)
+            ->assertTableActionVisible('ubah', $o)
+            ->mountTableAction('ubah', $o)->assertMountedActionModalSee(['Sekarang 20 eks', 'Dikunci', 'Harga tetap Rp 45.000', 'Sudah ditagih 20 eks'])
+            ->callMountedTableAction(['jumlah' => 16, 'alasan' => ''])->assertHasTableActionErrors(['alasan' => 'required'])->unmountAction()
+            ->callTableAction('ubah', $o, ['jumlah' => 16, 'alasan' => 'Majelis minta dikurangi 4'])
+            ->assertNotified('Jemaat Elim: 20 → 16 eks')
+            ->mountTableAction('riwayat', $o)->assertMountedActionModalSee(['Majelis minta dikurangi 4', 'Permintaan customer']);
+        $this->assertSame(16, $o->fresh()->quantity);
+
+        // Keuangan tidak punya izin mengubah pesanan, tetapi menerbitkan nota kreditnya.
+        $this->actingAs(User::factory()->peran('keuangan')->create());
+        Livewire::withQueryParams(['tahun' => 2027, 'edisi' => $this->mj->id])->test(ListPesananJemaat::class)->assertTableActionHidden('ubah', $o);
+        Livewire::test(TagihanJemaat::class)
+            ->assertSee('perlu nota kredit')
+            ->assertTableActionVisible('kredit', $this->org['elim'])
+            ->callTableAction('kredit', $this->org['elim'], ['alasan' => 'Majelis minta dikurangi 4'])->assertNotified();
+        $this->assertSame(1, InvoiceTerbitan::where('jenis', InvoiceTerbitan::KREDIT)->count());
+        Livewire::test(TagihanTerbitan::class)->assertSee('SL-NK-2027-000001')->assertSee('Nota kredit');
     }
 }

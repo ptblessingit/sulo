@@ -64,13 +64,14 @@ tfoot .total { font-size: 12pt; color: #0F5163; }
             @if ($set->logo)<img src="{{ asset('storage/'.$set->logo) }}" alt="">@endif
             <div><strong>{{ $set->nama_perusahaan ?: 'PT SULO' }}</strong><small>{{ $alamat }}@if ($set->telepon_perusahaan){{ $alamat ? "\n" : '' }}Telp. {{ $set->telepon_perusahaan }}@endif</small></div>
         </div>
-        <div class="judul"><b>INVOICE</b><span class="mono">{{ $inv->nomor }}</span>@if ($inv->batal())<span class="batal" style="display:block">DIBATALKAN</span>@endif</div>
+        <div class="judul"><b>{{ $inv->judul() }}</b><span class="mono">{{ $inv->nomor }}</span>@if ($inv->batal())<span class="batal" style="display:block">DIBATALKAN</span>@endif</div>
     </div>
     <div class="kepada">
         <div><span class="lbl">KEPADA</span><strong>Majelis {{ $inv->penerima_nama }}</strong>
             <span class="redup">{{ $inv->klasis_nama }}@if ($inv->wilayah_nama) · {{ $inv->wilayah_nama }}@endif</span><br>
             @if ($inv->kelas_harga)<span class="redup">Kelas harga: <b style="color:#1E2A31">{{ $inv->kelas_harga === 'CITY' ? 'Kota' : 'Desa' }}</b></span>@endif</div>
         <div><span class="lbl">TANGGAL</span>{{ $inv->tanggal->translatedFormat('d F Y') }}
+            @if ($inv->kredit())<span class="lbl" style="margin-top:2mm">MENGURANGI INVOICE</span><span class="mono">{{ $inv->asal?->nomor }}</span>@endif
             @if ($inv->jatuh_tempo)<span class="lbl" style="margin-top:2mm">JATUH TEMPO</span>{{ $inv->jatuh_tempo->translatedFormat('d F Y') }}@endif</div>
     </div>
     <table>
@@ -81,24 +82,41 @@ tfoot .total { font-size: 12pt; color: #0F5163; }
                 <td class="k">{{ number_format($b->jumlah, 0, ',', '.') }}</td><td class="k">{{ $rp($b->harga) }}</td><td class="k" style="font-weight:600">{{ $rp($b->subtotal) }}</td></tr>
         @endforeach
         </tbody>
-        <tfoot><tr><th>Total</th><td></td><td></td><td class="k total">{{ $rp($inv->total) }}</td></tr>
+        <tfoot><tr><th>{{ $inv->kredit() ? 'Total pengurang' : 'Total' }}</th><td></td><td></td><td class="k total">{{ $inv->kredit() ? '− ' : '' }}{{ $rp($inv->total) }}</td></tr>
+        @if (! $inv->kredit() && ! $inv->batal())
+            @foreach ($inv->notaKredit as $nk)
+                <tr><td class="redup" style="font-weight:400">Nota kredit <span class="mono">{{ $nk->nomor }}</span></td><td></td><td></td><td class="k" style="font-weight:400">− {{ $rp($nk->total) }}</td></tr>
+            @endforeach
+            @if ($inv->dikreditkan > 0)<tr><td>Tagihan bersih</td><td></td><td></td><td class="k">{{ $rp($inv->tagihanBersih()) }}</td></tr>@endif
+        @endif
         @if ($inv->dibayar > 0 && ! $inv->batal())
             <tr><td class="redup" style="font-weight:400">Sudah dibayar</td><td></td><td></td><td class="k" style="font-weight:400">{{ $rp($inv->dibayar) }}</td></tr>
-            <tr><td>Sisa tagihan</td><td></td><td></td><td class="k">{{ $rp($inv->sisa()) }}</td></tr>
+            @if ($inv->lebihBayar() > 0)
+                <tr><td>Lebih bayar</td><td></td><td></td><td class="k">{{ $rp($inv->lebihBayar()) }}</td></tr>
+            @else
+                <tr><td>Sisa tagihan</td><td></td><td></td><td class="k">{{ $rp($inv->sisa()) }}</td></tr>
+            @endif
         @endif
         </tfoot>
     </table>
     <div class="terbilang-baris">
-        <p class="terbilang">Terbilang: {{ \App\Support\Terbilang::rupiah($inv->total) }}</p>
-        @if (! $inv->batal() && $inv->sisa() === 0 && $inv->total > 0)<div class="lunas" aria-label="Lunas">LUNAS</div>@endif
+        <p class="terbilang">Terbilang: {{ \App\Support\Terbilang::rupiah($inv->kredit() ? $inv->total : $inv->tagihanBersih()) }}</p>
+        @if (! $inv->batal() && ! $inv->kredit() && $inv->sisa() === 0 && $inv->tagihanBersih() > 0)<div class="lunas" aria-label="Lunas">LUNAS</div>@endif
     </div>
     <div class="bawah">
+        @if ($inv->kredit())
+        <div class="bayar"><span class="lbl">KETERANGAN</span>
+            <span>Nota kredit ini mengurangi tagihan invoice <span class="mono">{{ $inv->asal?->nomor }}</span> karena pesanan dikurangi.</span>
+            @if ($inv->metadata['alasan'] ?? null)<span class="redup" style="font-size:8pt">Alasan: {{ $inv->metadata['alasan'] }}</span>@endif
+            <span class="redup" style="font-size:8pt">Bila invoice itu sudah dibayar, kelebihannya dikembalikan atau diperhitungkan.</span></div>
+        @else
         <div class="bayar"><span class="lbl">PEMBAYARAN</span>
             @forelse ($rek as $r)<span @class(['mono' => $loop->index === 0])>{{ $r }}</span>@empty<span class="redup">Rekening belum diisi di Pengaturan.</span>@endforelse
             <span class="redup" style="font-size:8pt">Tulis nomor invoice di berita transfer.</span></div>
+        @endif
         <div class="ttd"><span class="lbl">HORMAT KAMI</span><span class="garis">{{ $set->penanda_tangan_invoice ?: ' ' }}</span><span class="redup" style="font-size:8pt">Keuangan {{ $set->nama_perusahaan ?: 'PT SULO' }}</span></div>
     </div>
-    <div class="kaki"><span>{{ $inv->baris->count() > 1 ? 'Invoice gabungan · '.$inv->baris->count().' edisi' : 'Invoice per edisi' }} · {{ $inv->klasis_nama }}</span><span>{{ $inv->nomor }}</span></div>
+    <div class="kaki"><span>{{ match (true) { $inv->kredit() => 'Nota kredit', $inv->susulan() => 'Invoice susulan · pesanan tambahan', $inv->baris->count() > 1 => 'Invoice gabungan · '.$inv->baris->count().' edisi', default => 'Invoice per edisi' } }} · {{ $inv->klasis_nama }}</span><span>{{ $inv->nomor }}</span></div>
 </section>
 @endforeach
 </body>

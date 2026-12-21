@@ -28,10 +28,12 @@ final class BulkOrderEntryService
      * @param  array<string, int>  $quantities  organization_id (UUID SIGET) => jumlah
      * @return array<string, PublicationEditionOrder>
      */
-    public function save(PublicationEdition $edition, array $quantities, ?string $klasisOrganizationId = null, string $source = 'BULK_ORDER_ENTRY'): array
+    public function save(PublicationEdition $edition, array $quantities, ?string $klasisOrganizationId = null, string $source = 'BULK_ORDER_ENTRY',
+        bool $abaikanKunci = false, ?string $alasan = null): array
     {
-        return DB::transaction(function () use ($edition, $quantities, $klasisOrganizationId, $source) {
-            if ($klasisOrganizationId !== null) {
+        return DB::transaction(function () use ($edition, $quantities, $klasisOrganizationId, $source, $abaikanKunci, $alasan) {
+            // Ubah atas permintaan customer (UbahPesananService) boleh menembus batch terverifikasi/terkunci.
+            if ($klasisOrganizationId !== null && ! $abaikanKunci) {
                 $batch = PublicationOrderBatch::query()
                     ->where('publication_edition_id', $edition->id)
                     ->where('klasis_organization_id', $klasisOrganizationId)
@@ -76,6 +78,7 @@ final class BulkOrderEntryService
                     'change_type' => $changeType,
                     'changed_by' => Auth::id() !== null ? (string) Auth::id() : null,
                     'source' => $source,
+                    'reason' => $alasan !== null ? mb_substr($alasan, 0, 255) : null,
                 ]);
             }
 

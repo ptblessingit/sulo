@@ -1,6 +1,8 @@
 @php
     $rp = fn ($v) => $v === null ? '—' : 'Rp '.number_format((int) $v, 0, ',', '.');
-    $baris = collect($t['baris'])->when($hanyaSiap ?? false, fn ($c) => $c->where('dikunci', true)->where('diinvoice', false));
+    // Mode terbitkan: hanya yang belum ditagih; pesanan yang sudah pernah ditagih hanya selisihnya (susulan).
+    $baris = collect($t['baris'])->when($hanyaSiap ?? false, fn ($c) => $c->filter(fn ($b) => $b['dikunci'] && $b['jumlah'] > $b['tertagih'])
+        ->map(fn ($b) => [...$b, 'jumlah' => $b['jumlah'] - $b['tertagih'], 'subtotal' => $b['harga'] * ($b['jumlah'] - $b['tertagih']), 'susulan' => $b['tertagih'] > 0]));
     $total = $baris->sum(fn ($b) => (int) $b['subtotal']);
 @endphp
 <div class="sp" style="gap:12px">
@@ -16,7 +18,10 @@
                     <td class="sp-angka">{{ $rp($b['harga']) }}</td>
                     <td class="sp-angka"><strong>{{ $rp($b['subtotal']) }}</strong></td>
                     <td>
-                        @if ($b['diinvoice'])<span class="sp-pil sp-pil-hijau">Sudah diinvoice</span>
+                        @if ($b['susulan'] ?? false)<span class="sp-pil sp-pil-kuning">Susulan (sudah ditagih {{ $b['tertagih'] }})</span>
+                        @elseif ($b['kredit_eks'] ?? 0)<span class="sp-pil sp-pil-merah">Perlu nota kredit {{ $b['kredit_eks'] }} eks</span><span class="sp-kecil sp-redup"> · sudah ditagih {{ $b['tertagih'] }}</span>
+                        @elseif ($b['susulan_eks'] ?? 0)<span class="sp-pil sp-pil-kuning">Perlu susulan +{{ $b['susulan_eks'] }} eks</span><span class="sp-kecil sp-redup"> · sudah ditagih {{ $b['tertagih'] }}</span>
+                        @elseif ($b['diinvoice'])<span class="sp-pil sp-pil-hijau">Sudah diinvoice</span>
                         @elseif ($b['dikunci'])<span class="sp-pil sp-pil-teal">Harga dibekukan</span>
                         @elseif ($b['harga'] === null)<span class="sp-pil sp-pil-merah">{{ $b['kelas'] ? 'Harga edisi belum ada' : 'Belum diklasifikasi' }}</span>
                         @else<span class="sp-pil sp-pil-kuning">Perkiraan</span>@endif
@@ -28,7 +33,7 @@
         </table>
     </div>
     @if (! ($hanyaSiap ?? false) && $t['diinvoice'])
-        <p class="sp-kecil sp-redup" style="margin:0">Sudah diinvoice {{ $rp($t['diinvoice']) }} ({{ implode(', ', $t['invoice']) }}) · dibayar {{ $rp($t['dibayar']) }} · sisa <strong style="color:#1E2A31">{{ $rp($t['diinvoice'] - $t['dibayar']) }}</strong></p>
+        <p class="sp-kecil sp-redup" style="margin:0">Sudah diinvoice {{ $rp($t['diinvoice']) }} ({{ implode(', ', $t['invoice']) }}) · dibayar {{ $rp($t['dibayar']) }} · {!! ($t['lebih_bayar'] ?? 0) > 0 ? 'lebih bayar <strong style="color:#A4362C">'.e($rp($t['lebih_bayar'])).'</strong>' : 'sisa <strong style="color:#1E2A31">'.e($rp(max(0, $t['diinvoice'] - $t['dibayar']))).'</strong>' !!}</p>
     @endif
     @if (! ($hanyaSiap ?? false) && $t['perkiraan'])
         <p class="sp-kecil sp-redup" style="margin:0">"Perkiraan" memakai kelas dan harga saat ini. Angka pasti setelah batch klasis dikunci di menu Invoice terbitan.</p>
