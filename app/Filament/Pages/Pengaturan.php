@@ -7,6 +7,7 @@ use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Radio;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -47,8 +48,15 @@ class Pengaturan extends Page
             FileUpload::make('logo')->image()->disk('public')->directory('logo')->helperText('Tampil di kop surat penawaran dan invoice.'),
             Textarea::make('alamat_perusahaan')->label('Alamat (untuk kop surat)')->rows(2),
             TextInput::make('telepon_perusahaan')->label('Telepon/WA (untuk kop surat)'),
-            Textarea::make('rekening_bank')->label('Rekening pembayaran')->rows(2)->placeholder('BRI 0000-00-000000-00-0 a.n. PT SULO'),
+            Textarea::make('rekening_bank')->label('Rekening pembayaran')->rows(2)->placeholder("BRI 0000-00-000000-00-0\na.n. PT SULO")
+                ->helperText('Baris pertama tampil menonjol di invoice; baris berikutnya di bawahnya.'),
             TextInput::make('masa_berlaku_penawaran_hari')->label('Masa berlaku penawaran')->integer()->minValue(1)->suffix('hari'),
+            TextInput::make('jatuh_tempo_invoice_hari')->label('Jatuh tempo invoice terbitan')->integer()->minValue(0)->maxValue(365)->suffix('hari setelah terbit'),
+            TextInput::make('penanda_tangan_invoice')->label('Penanda tangan invoice')->maxLength(120)->placeholder('Nama petugas keuangan'),
+            Select::make('kertas_dot_matrix')->label('Kertas dot matrix')->options([
+                'SETENGAH' => 'Continuous 9,5 × 5,5 inci (setengah)',
+                'PENUH' => 'Continuous 9,5 × 11 inci (penuh)',
+            ])->required(),
             Radio::make('metode_alokasi_overhead')->label('Metode alokasi overhead')->live()->required()->options([
                 'per_unit' => 'Per unit: overhead bulanan ÷ kapasitas produksi',
                 'per_menit' => 'Per menit produksi: lebih adil bila tingkat kerumitan produk berbeda jauh',

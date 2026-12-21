@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\InvoiceTerbitanController;
 use App\Http\Controllers\PdfController;
 use App\Http\Controllers\PesananPublikController;
 use Illuminate\Support\Facades\Route;
@@ -11,6 +12,17 @@ Route::get('/pesan-terbitan', [PesananPublikController::class, 'show'])->middlew
 Route::post('/pesan-terbitan', [PesananPublikController::class, 'store'])->middleware('throttle:5,1')->name('pesan-terbitan.store');
 // Tautan lama per jemaat dari SIGET memakai id SIGET yang sudah tidak ada: arahkan ke formulir bersama.
 Route::redirect('/pesan-terbitan/{lama}', '/pesan-terbitan')->where('lama', '.*');
+
+// Invoice yang dibuka penerima dari tautan WhatsApp (bertanda tangan, 60 hari).
+Route::get('/invoice/{invoice}', [InvoiceTerbitanController::class, 'publik'])->middleware(['signed', 'throttle:30,1'])->name('invoice-terbitan.publik');
+
+Route::middleware(['auth', 'can:invoice.lihat'])->prefix('admin/cetak/invoice-terbitan')->name('invoice-terbitan.')->group(function () {
+    Route::get('klasis/a5', [InvoiceTerbitanController::class, 'a5Klasis'])->name('a5-klasis');
+    Route::get('klasis/dot-matrix', [InvoiceTerbitanController::class, 'dotKlasis'])->name('dot-klasis');
+    Route::get('klasis/rekap', [InvoiceTerbitanController::class, 'rekap'])->name('rekap');
+    Route::get('{invoice}/a5', [InvoiceTerbitanController::class, 'a5'])->name('a5');
+    Route::get('{invoice}/dot-matrix', [InvoiceTerbitanController::class, 'dot'])->name('dot');
+});
 
 Route::middleware('auth')->prefix('admin/cetak')->group(function () {
     Route::get('penawaran/{perhitungan}', [PdfController::class, 'penawaran'])->middleware('can:hpp.lihat')->name('penawaran.pdf');

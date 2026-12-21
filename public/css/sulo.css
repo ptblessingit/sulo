@@ -218,3 +218,16 @@ button.sp-ed:hover { border-color: #9FC7D1; }
 .sp-kelas button[disabled] { opacity: .6; cursor: wait; }
 .dark .sp-kelas { background: rgb(255 255 255 / .06); }
 @media (max-width: 900px) { .sp-kelas-ringkas { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sp-kelas-progres { grid-column: 1 / -1; } }
+
+/* Invoice terbitan */
+.sp-chip-edisi { display: flex; flex-wrap: wrap; gap: 8px; }
+.sp-chip { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 14px 6px 6px; border-radius: 16px; border: 1px solid rgba(255,255,255,.95); background: rgba(255,255,255,.65); font: inherit; font-size: 14px; font-weight: 500; color: var(--sulo-teks); cursor: pointer; }
+.sp-chip-on { border: 2px solid var(--sulo-aksen); background: #FFFFFF; font-weight: 700; }
+.sp-tile-kecil { flex-basis: 34px; width: 34px; height: 34px; border-radius: 10px; }
+.sp-batch-kepala { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; }
+.sp-batch-bar { display: flex; flex-direction: column; gap: 8px; min-width: 280px; }
+.sp-peringatan { margin: 14px 22px 0; padding: 12px 14px; border-radius: 12px; background: #FFF4D6; color: #7A5A0E; font-size: 13px; }
+.sp-tabel th .sp-redup { display: block; }
+.sp-aksi { text-align: right; white-space: nowrap; }
+.sp-aksi > * { margin-left: 6px; }
+.sp .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
