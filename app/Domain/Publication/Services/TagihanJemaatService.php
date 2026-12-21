@@ -56,10 +56,13 @@ class TagihanJemaatService
             }
             $daftarInv = $inv->get($u, collect());
             $hasil[$u] = [
-                'uid' => $u, 'nama' => $o?->nama ?? '(tidak ditemukan)', 'klasis' => $k?->nama, 'klasis_uid' => $k?->uid,
+                'uid' => $u, 'nama' => $o?->nama ?? '(tidak ditemukan)', 'klasis' => $k?->nama, 'klasis_uid' => $k?->uid, 'klasis_id' => $k?->id,
                 'kelas' => $kelas->get($u)?->price_class?->value, 'baris' => $baris,
                 'total' => array_sum(array_map(fn ($b) => (int) $b['subtotal'], $baris)),
                 'lengkap' => collect($baris)->every(fn ($b) => $b['harga'] !== null),
+                // Alasan bila belum lengkap: kelas jemaat kosong, atau harga edisi belum diisi.
+                'tanpa_kelas' => collect($baris)->contains(fn ($b) => $b['kelas'] === null),
+                'edisi_tanpa_harga' => collect($baris)->filter(fn ($b) => $b['kelas'] !== null && $b['harga'] === null)->pluck('kode')->values()->all(),
                 'perkiraan' => collect($baris)->contains(fn ($b) => ! $b['dikunci']),
                 'siap_invoice' => collect($baris)->contains(fn ($b) => $b['dikunci'] && ! $b['diinvoice']),
                 'semua_diinvoice' => collect($baris)->every(fn ($b) => $b['diinvoice']),

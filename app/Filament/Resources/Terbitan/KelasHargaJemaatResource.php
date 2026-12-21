@@ -3,9 +3,12 @@
 namespace App\Filament\Resources\Terbitan;
 
 use App\Domain\Publication\Services\CongregationPriceClassAssignmentService;
+use App\Domain\Publication\Services\RingkasanPesananService;
 use App\Enums\PublicationPriceClass;
 use App\Filament\Resources\Terbitan\Pages\ListKelasHargaJemaat;
 use App\Models\Organisasi;
+use App\Models\PublicationEdition;
+use App\Models\PublicationEditionOrder;
 use App\Support\Izin;
 use BackedEnum;
 use Filament\Actions\BulkAction;
@@ -16,6 +19,7 @@ use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ViewColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
@@ -73,6 +77,11 @@ class KelasHargaJemaatResource extends Resource
                     ->options(fn () => Organisasi::where('jenis', Organisasi::JENIS_KLASIS)->orderBy('urutan')->orderBy('nama')->pluck('nama', 'id'))
                     ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null, fn ($q, $klasis) => static::dalamKlasisAtauWilayah($q, 'id', $klasis))),
                 TernaryFilter::make('aktif')->default(true),
+                // Yang perlu diklasifikasi dulu: tempat pelayanan yang memesan di tahun berjalan.
+                Filter::make('memesan')->label(fn () => 'Hanya yang memesan '.app(RingkasanPesananService::class)->tahunBawaan())->toggle()->default(true)
+                    ->query(fn (Builder $query) => $query->whereIn('uid', PublicationEditionOrder::query()->where('quantity', '>', 0)
+                        ->whereIn('publication_edition_id', PublicationEdition::where('year', app(RingkasanPesananService::class)->tahunBawaan())->select('id'))
+                        ->select('organization_id'))),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
@@ -155,5 +164,16 @@ class KelasHargaJemaatResource extends Resource
     public static function canDeleteAny(): bool
     {
         return false;
+    }
+
+    /** Tautan ke daftar kelas harga, disaring ke satu klasis dan tab "Belum". */
+    public static function urlBelumKlasis(?int $klasisId): string
+    {
+        $filters = ['aktif' => ['value' => true], 'memesan' => ['isActive' => true]];
+        if ($klasisId) {
+            $filters['klasis'] = ['value' => (string) $klasisId];
+        }
+
+        return static::getUrl('index').'?'.http_build_query(['tab' => 'belum', 'filters' => $filters]);
     }
 }

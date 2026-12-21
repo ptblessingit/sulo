@@ -68,8 +68,7 @@ class ListKelasHargaJemaat extends ListRecords
             $layanan->assign($o->uid, $pilih, ['source' => 'manual']);
             Notification::make()->success()->title("{$o->nama}: {$pilih->label()}")->send();
         }
-        unset($this->cachedTabs); // hitungan di tab dihitung ulang
-        $this->resetTable();
+        unset($this->cachedTabs); // hitungan di tab dihitung ulang; saringan tetap
     }
 
     public function content(Schema $schema): Schema

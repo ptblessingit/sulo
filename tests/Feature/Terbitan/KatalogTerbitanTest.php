@@ -233,6 +233,9 @@ class KatalogTerbitanTest extends TestCase
     {
         $this->sebagai('keuangan');
         Livewire::test(ListKelasHargaJemaat::class)
+            // Bawaannya hanya yang memesan tahun berjalan; di sini belum ada pesanan.
+            ->assertCountTableRecords(0)
+            ->filterTable('memesan', false)
             ->assertCanSeeTableRecords([$this->org['elim'], $this->org['ck'], $this->org['sion']])
             ->assertCanNotSeeTableRecords([$this->org['rantepao'], $this->org['w1']])
             ->filterTable('klasis', $this->org['rantepao']->id)
@@ -244,7 +247,7 @@ class KatalogTerbitanTest extends TestCase
 
         $this->assertSame(PublicationPriceClass::City, $this->org['ck']->kelasHarga()->first()->price_class);
 
-        Livewire::test(ListKelasHargaJemaat::class)
+        Livewire::test(ListKelasHargaJemaat::class)->filterTable('memesan', false)
             ->filterTable('wilayah', $this->org['w2']->id)
             ->assertCanSeeTableRecords([$this->org['sion']])
             ->assertCanNotSeeTableRecords([$this->org['elim'], $this->org['ck']])

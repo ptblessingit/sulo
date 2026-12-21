@@ -13,6 +13,8 @@ use App\Enums\PublicationOrderBatchStatus as St;
 use App\Enums\PublicationPriceClass;
 use App\Filament\Pages\TagihanJemaat;
 use App\Filament\Pages\TagihanTerbitan;
+use App\Filament\Resources\Terbitan\KelasHargaJemaatResource;
+use App\Filament\Resources\Terbitan\Pages\ListKelasHargaJemaat;
 use App\Http\Controllers\InvoiceTerbitanController;
 use App\Models\InvoiceTerbitan;
 use App\Models\Organisasi;
@@ -234,6 +236,29 @@ class InvoiceTerbitanTest extends TestCase
 
         $this->actingAs(User::factory()->create());
         $this->get('/admin/invoice-terbitan')->assertForbidden();
+    }
+
+    public function test_tagihan_menjelaskan_alasan_dan_menautkan_ke_kelas_harga(): void
+    {
+        $this->rh->prices()->delete();
+        app(CongregationPriceClassAssignmentService::class)->assign($this->org['elim']->uid, PublicationPriceClass::City);
+        $t = app(TagihanJemaatService::class)->semua(2027);
+        $this->assertSame([false, ['RH-2027-01']], [$t[$this->org['elim']->uid]['tanpa_kelas'], $t[$this->org['elim']->uid]['edisi_tanpa_harga']]);
+        $this->assertTrue($t[$this->org['sion']->uid]['tanpa_kelas']);
+
+        $this->actingAs(User::factory()->peran('petugas_terbitan')->create());
+        $url = KelasHargaJemaatResource::urlBelumKlasis($this->org['k']->id);
+        Livewire::test(TagihanJemaat::class)
+            ->assertSee('Kelas belum ditetapkan')->assertSee('Harga edisi belum diisi: RH-2027-01')
+            ->assertSee('Isi kelas harga')->assertSeeHtml(e($url));
+        $this->get($url)->assertOk();
+
+        // Tautan membuka kelas harga tersaring ke klasis dan tab Belum.
+        Livewire::withQueryParams(['tab' => 'belum', 'filters' => ['klasis' => ['value' => (string) $this->org['k']->id], 'memesan' => ['isActive' => true], 'aktif' => ['value' => true]]])
+            ->test(ListKelasHargaJemaat::class)
+            ->assertSet('activeTab', 'belum')
+            ->assertCanSeeTableRecords([$this->org['sion'], $this->org['ck']])
+            ->assertCanNotSeeTableRecords([$this->org['elim']]);
     }
 
     public function test_tagihan_per_jemaat_sebelum_dan_sesudah_invoice(): void

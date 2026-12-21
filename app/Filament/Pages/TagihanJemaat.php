@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Domain\Publication\Services\InvoiceTerbitanService;
 use App\Domain\Publication\Services\RingkasanPesananService;
 use App\Domain\Publication\Services\TagihanJemaatService;
+use App\Filament\Resources\Terbitan\KelasHargaJemaatResource;
 use App\Models\Organisasi;
 use App\Models\PublicationEdition;
 use App\Models\PublicationEditionOrder;
@@ -76,7 +77,8 @@ class TagihanJemaat extends Page implements HasTable
 
     private function t(Organisasi $o): array
     {
-        return $this->data()[$o->uid] ?? ['baris' => [], 'total' => 0, 'diinvoice' => 0, 'dibayar' => 0, 'perkiraan' => true, 'lengkap' => false, 'siap_invoice' => false, 'semua_diinvoice' => false, 'invoice' => [], 'klasis_uid' => null];
+        return $this->data()[$o->uid] ?? ['baris' => [], 'total' => 0, 'diinvoice' => 0, 'dibayar' => 0, 'perkiraan' => true, 'lengkap' => false, 'siap_invoice' => false,
+            'semua_diinvoice' => false, 'invoice' => [], 'klasis_uid' => null, 'klasis_id' => null, 'tanpa_kelas' => false, 'edisi_tanpa_harga' => []];
     }
 
     protected function getViewData(): array
@@ -90,6 +92,9 @@ class TagihanJemaat extends Page implements HasTable
                 'total' => (int) $d->sum('total'),
                 'pasti' => (int) $d->sum(fn ($t) => collect($t['baris'])->where('dikunci', true)->sum('subtotal')),
                 'kurang' => $d->filter(fn ($t) => ! $t['lengkap'])->count(),
+                'tanpa_kelas' => $d->filter(fn ($t) => $t['tanpa_kelas'])->count(),
+                'edisi_tanpa_harga' => $d->flatMap(fn ($t) => $t['edisi_tanpa_harga'])->unique()->sort()->values()->all(),
+                'url_kelas' => KelasHargaJemaatResource::canViewAny() ? KelasHargaJemaatResource::urlBelumKlasis(null) : null,
                 'diinvoice' => (int) $d->sum('diinvoice'), 'dibayar' => (int) $d->sum('dibayar'),
             ],
         ];
@@ -110,9 +115,15 @@ class TagihanJemaat extends Page implements HasTable
                 TextColumn::make('pesanan')->label('Pesanan')->state(fn (Organisasi $r) => collect($this->t($r)['baris'])->map(fn ($b) => $b['kode'].': '.$b['jumlah'].' eks')->all())
                     ->listWithLineBreaks(),
                 TextColumn::make('harus_bayar')->label('Harus dibayar')->alignEnd()->weight('bold')
-                    ->state(fn (Organisasi $r) => $this->t($r)['lengkap'] ? $rp($this->t($r)['total']) : 'Harga belum lengkap')
+                    ->state(fn (Organisasi $r) => $this->t($r)['lengkap'] ? $rp($this->t($r)['total']) : ($this->t($r)['tanpa_kelas'] ? 'Kelas belum ditetapkan' : 'Harga edisi kosong'))
                     ->color(fn (Organisasi $r) => $this->t($r)['lengkap'] ? null : 'danger')
-                    ->description(fn (Organisasi $r) => $this->t($r)['lengkap'] ? ($this->t($r)['perkiraan'] ? 'Perkiraan · batch belum dikunci' : 'Harga dibekukan') : 'Isi kelas jemaat atau harga edisi'),
+                    ->description(fn (Organisasi $r) => match (true) {
+                        $this->t($r)['lengkap'] => $this->t($r)['perkiraan'] ? 'Perkiraan · batch belum dikunci' : 'Harga dibekukan',
+                        $this->t($r)['tanpa_kelas'] => 'Kelas belum ditetapkan · klik untuk mengisi',
+                        default => 'Harga edisi belum diisi: '.implode(', ', $this->t($r)['edisi_tanpa_harga']),
+                    })
+                    ->url(fn (Organisasi $r) => ! $this->t($r)['lengkap'] && $this->t($r)['tanpa_kelas'] && KelasHargaJemaatResource::canViewAny()
+                        ? KelasHargaJemaatResource::urlBelumKlasis($this->t($r)['klasis_id'] ?? null) : null),
                 TextColumn::make('invoice')->label('Invoice')
                     ->state(fn (Organisasi $r) => $this->t($r)['invoice'] ? array_values($this->t($r)['invoice']) : ['Belum ada'])->listWithLineBreaks()
                     ->fontFamily(fn (Organisasi $r) => $this->t($r)['invoice'] ? 'mono' : null)->color(fn (Organisasi $r) => $this->t($r)['invoice'] ? null : 'gray')->size('sm')
@@ -128,13 +139,14 @@ class TagihanJemaat extends Page implements HasTable
                     ->query(fn (Builder $query, array $data) => filled($data['value'] ?? null)
                         ? $query->whereIn('uid', collect($this->data())->where('klasis_uid', $data['value'])->keys()) : $query),
                 SelectFilter::make('status')->label('Status')->options([
-                    'siap' => 'Siap dibuatkan invoice', 'perkiraan' => 'Batch belum dikunci', 'kurang' => 'Harga belum lengkap',
+                    'siap' => 'Siap dibuatkan invoice', 'perkiraan' => 'Batch belum dikunci', 'tanpa_kelas' => 'Kelas belum ditetapkan', 'tanpa_harga' => 'Harga edisi kosong',
                     'belum_lunas' => 'Invoice belum lunas', 'lunas' => 'Lunas',
                 ])->query(function (Builder $query, array $data) {
                     $f = match ($data['value'] ?? null) {
                         'siap' => fn ($t) => $t['siap_invoice'],
                         'perkiraan' => fn ($t) => $t['perkiraan'] && $t['lengkap'],
-                        'kurang' => fn ($t) => ! $t['lengkap'],
+                        'tanpa_kelas' => fn ($t) => $t['tanpa_kelas'],
+                        'tanpa_harga' => fn ($t) => $t['edisi_tanpa_harga'] !== [],
                         'belum_lunas' => fn ($t) => $t['diinvoice'] > $t['dibayar'],
                         'lunas' => fn ($t) => $t['semua_diinvoice'] && $t['diinvoice'] > 0 && $t['dibayar'] >= $t['diinvoice'],
                         default => null,
