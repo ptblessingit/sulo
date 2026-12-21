@@ -8,8 +8,6 @@ use App\Filament\Resources\Terbitan\Pages\ListKelasHargaJemaat;
 use App\Models\Organisasi;
 use App\Support\Izin;
 use BackedEnum;
-use Filament\Actions\Action;
-use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Forms\Components\Toggle;
@@ -17,6 +15,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\ViewColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
@@ -59,15 +58,12 @@ class KelasHargaJemaatResource extends Resource
         return $table
             ->defaultSort('nama')
             ->columns([
-                TextColumn::make('kode')->searchable()->sortable()->placeholder('–'),
-                TextColumn::make('nama')->searchable()->sortable()
-                    ->description(fn (Organisasi $r) => $r->jenis === Organisasi::JENIS_JEMAAT ? null : ($r->jenis_nama ?: $r->jenis).' · '.$r->induk?->nama),
+                TextColumn::make('nama')->label('Jemaat / tempat pelayanan')->searchable()->sortable()
+                    ->description(fn (Organisasi $r) => $r->jenis === Organisasi::JENIS_JEMAAT ? null : ($r->jenis_nama ?: ($r->jenis === 'worship_place' ? 'Tempat Kebaktian' : 'Cabang Kebaktian')).' · '.$r->induk?->nama),
                 TextColumn::make('nama_klasis')->label('Klasis')->state(fn (Organisasi $r) => $r->klasis()?->nama)->placeholder('–'),
                 TextColumn::make('nama_wilayah')->label('Wilayah')->state(fn (Organisasi $r) => $r->wilayah()?->nama)->placeholder('–')->toggleable(),
-                TextColumn::make('kelasHarga.price_class')->label('Kelas harga')->badge()
-                    ->formatStateUsing(fn (PublicationPriceClass $state) => $state->label())
-                    ->color(fn (PublicationPriceClass $state) => $state === PublicationPriceClass::City ? 'info' : 'success')
-                    ->placeholder('Belum diklasifikasi'),
+                // Tombol Kota/Desa langsung di baris; klik tombol yang aktif untuk mengosongkan.
+                ViewColumn::make('kelas_harga')->label('Kelas harga')->view('filament.terbitan.kolom-kelas-harga'),
             ])
             ->filters([
                 SelectFilter::make('wilayah')->label('Wilayah')
@@ -76,28 +72,7 @@ class KelasHargaJemaatResource extends Resource
                 SelectFilter::make('klasis')->label('Klasis')->searchable()
                     ->options(fn () => Organisasi::where('jenis', Organisasi::JENIS_KLASIS)->orderBy('urutan')->orderBy('nama')->pluck('nama', 'id'))
                     ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null, fn ($q, $klasis) => static::dalamKlasisAtauWilayah($q, 'id', $klasis))),
-                SelectFilter::make('kelas')->label('Kelas harga')
-                    ->options([...PublicationPriceClass::pilihan(), 'belum' => 'Belum diklasifikasi'])
-                    ->query(fn (Builder $query, array $data) => match ($data['value'] ?? null) {
-                        null, '' => $query,
-                        'belum' => $query->whereDoesntHave('kelasHarga'),
-                        default => $query->whereHas('kelasHarga', fn ($k) => $k->where('price_class', $data['value'])),
-                    }),
                 TernaryFilter::make('aktif')->default(true),
-            ])
-            ->recordActions([
-                ActionGroup::make([
-                    static::aksiTetapkan(PublicationPriceClass::City),
-                    static::aksiTetapkan(PublicationPriceClass::Village),
-                    Action::make('hapus_kelas')->label('Hapus kelas harga')->icon(Heroicon::OutlinedXMark)->color('danger')
-                        ->visible(fn (Organisasi $record) => $record->kelasHarga !== null)
-                        ->authorize(fn () => static::bolehKelola())
-                        ->requiresConfirmation()
-                        ->action(function (Organisasi $record) {
-                            app(CongregationPriceClassAssignmentService::class)->clear($record->uid);
-                            Notification::make()->success()->title("Kelas harga {$record->nama} dihapus")->send();
-                        }),
-                ])->label('Kelas')->icon(Heroicon::OutlinedTag)->button()->color('gray'),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
@@ -125,18 +100,6 @@ class KelasHargaJemaatResource extends Resource
         return $q->where(fn ($q) => $q
             ->where(fn ($q) => $q->where('jenis', Organisasi::JENIS_JEMAAT)->whereHas('induk', fn ($k) => $k->where($kolom, $id)))
             ->orWhere(fn ($q) => $q->whereIn('jenis', Organisasi::JENIS_CABANG)->whereHas('induk.induk', fn ($k) => $k->where($kolom, $id))));
-    }
-
-    private static function aksiTetapkan(PublicationPriceClass $kelas): Action
-    {
-        return Action::make('tetapkan_'.strtolower($kelas->value))->label('Tetapkan '.$kelas->label())
-            ->icon($kelas === PublicationPriceClass::City ? Heroicon::OutlinedBuildingOffice2 : Heroicon::OutlinedHome)
-            ->visible(fn (Organisasi $record) => $record->kelasHarga?->price_class !== $kelas)
-            ->authorize(fn () => static::bolehKelola())
-            ->action(function (Organisasi $record) use ($kelas) {
-                app(CongregationPriceClassAssignmentService::class)->assign($record->uid, $kelas, ['source' => 'manual']);
-                Notification::make()->success()->title("{$record->nama}: {$kelas->label()}")->send();
-            });
     }
 
     private static function massal(PublicationPriceClass $kelas): BulkAction

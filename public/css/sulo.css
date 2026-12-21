@@ -196,3 +196,25 @@ button.sp-ed:hover { border-color: #9FC7D1; }
 .dark .sp { color: inherit; } .dark .sp-kartu, .dark .sp-kaca { background: rgb(24 24 27); border-color: rgb(255 255 255 / .1); box-shadow: none; }
 .dark .sp-panel, .dark .sp-panel-2, .dark .sp-tabel thead th, .dark .sp-tabel tfoot th, .dark .sp-tabel tfoot td, .dark .sp-tabel td.sp-kol-biru, .dark .sp-tabel td.sp-kol-hijau { background: rgb(255 255 255 / .04); }
 @media (max-width: 640px) { .sp-unggulan { grid-template-columns: 1fr; } .sp-panel { grid-template-columns: 1fr; } .sp-total { margin-left: 0; } }
+
+/* Kelas harga jemaat: ringkasan dan tombol Kota/Desa per baris */
+.sp-kelas-ringkas { display: grid; grid-template-columns: 2fr repeat(3, minmax(0, 1fr)); gap: 16px; }
+.sp-kelas-progres { padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.sp-kelas-progres-atas { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; }
+.sp-kelas-progres-atas strong { font-size: 26px; font-weight: 700; }
+.sp-kelas-bar { display: flex; gap: 4px; height: 10px; }
+.sp-kelas-bar > div { min-width: 0; border-radius: 999px; }
+.sp-kelas-stat { padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; }
+.sp-kelas-stat > span:first-child { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.sp-kelas-stat i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.sp-kelas-stat strong { font-size: 26px; font-weight: 700; }
+.sp-kelas-sel { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.sp-kelas { display: inline-flex; padding: 3px; gap: 3px; border-radius: 12px; background: #EEF3F5; }
+.sp-kelas button { font: inherit; font-size: 13px; font-weight: 700; min-width: 72px; min-height: 36px; padding: 0 12px; border-radius: 9px; border: 0; background: transparent; cursor: pointer; }
+.sp-kelas button:first-child { color: #0F5163; } .sp-kelas button:last-child { color: #17694F; }
+.sp-kelas button:hover { background: #FFFFFF; }
+.sp-kelas button.sp-kelas-kota { background: #0F5163; color: #FFFFFF; box-shadow: 0 4px 10px rgba(15,81,99,.25); }
+.sp-kelas button.sp-kelas-desa { background: #17694F; color: #FFFFFF; box-shadow: 0 4px 10px rgba(23,105,79,.25); }
+.sp-kelas button[disabled] { opacity: .6; cursor: wait; }
+.dark .sp-kelas { background: rgb(255 255 255 / .06); }
+@media (max-width: 900px) { .sp-kelas-ringkas { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sp-kelas-progres { grid-column: 1 / -1; } }

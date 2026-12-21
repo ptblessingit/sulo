@@ -238,7 +238,8 @@ class KatalogTerbitanTest extends TestCase
             ->filterTable('klasis', $this->org['rantepao']->id)
             ->assertCanSeeTableRecords([$this->org['elim'], $this->org['ck']])
             ->assertCanNotSeeTableRecords([$this->org['sion']])
-            ->callTableAction('tetapkan_city', $this->org['elim'])
+            ->call('setKelas', $this->org['elim']->uid, 'CITY')
+            ->assertSeeHtml('aria-pressed="true" wire:click="setKelas(\''.$this->org['elim']->uid.'\', \'CITY\')"')
             ->callTableBulkAction('ikut_induk', [$this->org['ck']], ['timpa' => false]);
 
         $this->assertSame(PublicationPriceClass::City, $this->org['ck']->kelasHarga()->first()->price_class);
@@ -247,9 +248,13 @@ class KatalogTerbitanTest extends TestCase
             ->filterTable('wilayah', $this->org['w2']->id)
             ->assertCanSeeTableRecords([$this->org['sion']])
             ->assertCanNotSeeTableRecords([$this->org['elim'], $this->org['ck']])
-            ->filterTable('wilayah', null)->filterTable('kelas', 'belum')
+            ->filterTable('wilayah', null)->set('activeTab', 'belum')
             ->assertCanSeeTableRecords([$this->org['sion']])
-            ->assertCanNotSeeTableRecords([$this->org['elim']]);
+            ->assertCanNotSeeTableRecords([$this->org['elim']])
+            ->set('activeTab', 'kota')->assertCanSeeTableRecords([$this->org['elim'], $this->org['ck']])->assertCanNotSeeTableRecords([$this->org['sion']])
+            ->call('setKelas', $this->org['elim']->uid, 'CITY'); // klik lagi: dikosongkan
+
+        $this->assertNull($this->org['elim']->kelasHarga()->first());
     }
 
     public function test_izin_layar_terbitan(): void
@@ -261,7 +266,9 @@ class KatalogTerbitanTest extends TestCase
         $this->get('/admin/edisi-terbitan')->assertOk();
         $this->get('/admin/kelas-harga-jemaat')->assertOk();
         $this->get('/admin/terbitan/create')->assertForbidden();
-        Livewire::test(ListKelasHargaJemaat::class)->assertTableActionHidden('tetapkan_city', $this->org['elim']);
+        Livewire::test(ListKelasHargaJemaat::class)->assertDontSeeHtml('wire:click="setKelas(')
+            ->call('setKelas', $this->org['elim']->uid, 'CITY')->assertForbidden();
+        $this->assertNull($this->org['elim']->kelasHarga()->first());
         Livewire::test(ListPublicationEditions::class)->assertTableActionHidden('harga', $e)->assertTableActionHidden('buka', $e);
 
         $this->sebagai('petugas_produksi'); // tidak punya izin melihat terbitan? produksi punya pesanan.lihat
