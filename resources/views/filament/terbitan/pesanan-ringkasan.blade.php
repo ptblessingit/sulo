@@ -12,6 +12,7 @@
     $aktif = collect($r['terbitan'])->flatMap(fn ($t) => collect($t['slot'])->map(fn ($s) => [...$s, 't' => $t]))->firstWhere('id', $edisiAktif);
 @endphp
 <div class="sp">
+    @include('filament.terbitan._tautan-pesanan')
     <div class="sp-baris-alat">
         <div class="sp-tahun" role="tablist" aria-label="Tahun terbitan">
             @foreach ($daftarTahun as $y)

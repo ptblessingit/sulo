@@ -9,6 +9,7 @@ use App\Models\PublicationEdition;
 use App\Models\PublicationEditionOrder;
 use App\Models\PublicationOrderBatch;
 use App\Models\PublicationOrderChange;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -135,5 +136,20 @@ class PesananPublikTest extends TestCase
     public function test_tautan_lama_per_jemaat_dari_siget_diarahkan_ke_formulir(): void
     {
         $this->get('/pesan-terbitan/'.Str::uuid().'?signature=abc')->assertRedirect('/pesan-terbitan');
+    }
+
+    public function test_tautan_pesanan_tampil_di_aplikasi_untuk_dibagikan(): void
+    {
+        $this->actingAs(User::factory()->peran('petugas_terbitan')->create());
+
+        $this->get('/admin')->assertOk()->assertSee('Tautan pemesanan untuk jemaat')->assertSee(route('pesan-terbitan.show'))
+            ->assertSee('Menerima pesanan')->assertSee('Bagikan ke WhatsApp')->assertSee('https://wa.me/?text=', false);
+        $this->get('/admin/pesanan-jemaat')->assertOk()->assertSee('Tautan pemesanan untuk jemaat');
+
+        $this->mj->update(['status' => 'ORDER_CLOSED']);
+        $this->rh->update(['status' => 'ORDER_CLOSED']);
+        $this->get('/admin')->assertSee('Edisi belum dibuka');
+        config(['terbitan.pesanan_publik.aktif' => false]);
+        $this->get('/admin')->assertSee('Formulir dimatikan');
     }
 }

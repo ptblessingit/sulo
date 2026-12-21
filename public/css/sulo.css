@@ -231,3 +231,16 @@ button.sp-ed:hover { border-color: #9FC7D1; }
 .sp-aksi { text-align: right; white-space: nowrap; }
 .sp-aksi > * { margin-left: 6px; }
 .sp .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+/* Tautan pemesanan untuk dibagikan */
+.sp-tautan { padding: 18px 22px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+.sp-tautan-teks { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1 1 360px; }
+.sp-tautan-judul { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.sp-tautan-judul h2 { margin: 0; font-size: 17px; font-weight: 700; }
+.sp-tautan-url code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 15px; font-weight: 600; color: var(--sulo-aksen); background: #FFFFFF; border: 1px solid #D6E0E5; border-radius: 10px; padding: 8px 12px; }
+.sp-tautan-aksi { display: flex; flex-wrap: wrap; gap: 8px; }
+.sp-tombol { display: inline-flex; align-items: center; min-height: 42px; padding: 0 16px; border-radius: 12px; border: 1px solid #D6E0E5; background: #FFFFFF; color: var(--sulo-aksen); font: inherit; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; }
+.sp-tombol:hover { border-color: var(--sulo-aksen); }
+.sp-tombol-wa { background: #17694F; border-color: #17694F; color: #FFFFFF; }
+.sp-tombol-wa:hover { background: #12553F; }
+[x-cloak] { display: none !important; }
