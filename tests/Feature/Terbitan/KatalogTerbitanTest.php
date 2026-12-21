@@ -3,6 +3,7 @@
 namespace Tests\Feature\Terbitan;
 
 use App\Domain\Publication\Exceptions\InvalidCongregationPriceClassAssignmentException;
+use App\Domain\Publication\Exceptions\PriceClassLockedException;
 use App\Domain\Publication\Exceptions\PublicationCycleChangeNotAllowedException;
 use App\Domain\Publication\Exceptions\PublicationEditionTransitionException;
 use App\Domain\Publication\Exceptions\PublicationPriceNotFoundException;
@@ -65,9 +66,11 @@ class KatalogTerbitanTest extends TestCase
         return PublicationEdition::create([...['publication_id' => $p->id, 'year' => $tahun, 'sequence' => $urutan, 'code' => "{$p->code}-{$tahun}-{$urutan}", 'name' => "{$p->name} {$tahun}"], ...$attr]);
     }
 
-    private function sebagai(string $peran): void
+    private function sebagai(string $peran): User
     {
-        $this->actingAs(User::factory()->peran($peran)->create());
+        $this->actingAs($u = User::factory()->peran($peran)->create());
+
+        return $u;
     }
 
     // ---- Aturan dari SIGET ----
@@ -116,7 +119,7 @@ class KatalogTerbitanTest extends TestCase
         $ids = [$this->org['ck']->uid, $this->org['sion']->uid];
 
         $h = $svc->assignFromParent($ids);
-        $this->assertSame(['ditetapkan' => 0, 'dilewati' => 0, 'tanpa_induk' => 1, 'bukan_cabang' => 1], $h);
+        $this->assertSame(['ditetapkan' => 0, 'dilewati' => 0, 'tanpa_induk' => 1, 'bukan_cabang' => 1, 'terkunci' => 0], $h);
 
         $svc->assign($this->org['elim']->uid, PublicationPriceClass::City);
         $this->assertSame(1, $svc->assignFromParent($ids)['ditetapkan']);
@@ -129,7 +132,7 @@ class KatalogTerbitanTest extends TestCase
         $svc->assign($this->org['elim']->uid, PublicationPriceClass::City);
         $ids = [$this->org['elim']->uid, $this->org['sion']->uid];
 
-        $this->assertSame(['ditetapkan' => 1, 'dilewati' => 1], $svc->assignMany($ids, PublicationPriceClass::Village));
+        $this->assertSame(['ditetapkan' => 1, 'dilewati' => 1, 'terkunci' => 0], $svc->assignMany($ids, PublicationPriceClass::Village));
         $this->assertSame(PublicationPriceClass::City, $this->org['elim']->kelasHarga()->first()->price_class);
 
         $svc->assignMany($ids, PublicationPriceClass::Village, timpa: true);
@@ -230,6 +233,60 @@ class KatalogTerbitanTest extends TestCase
         $this->assertSame(PublicationEditionStatus::OpenForOrder, $e->fresh()->status);
     }
 
+    public function test_kunci_kelas_harga_per_klasis_buka_dengan_alasan_dan_riwayat(): void
+    {
+        $svc = app(CongregationPriceClassAssignmentService::class);
+        $petugas = $this->sebagai('petugas_terbitan');
+        $svc->assign($this->org['elim']->uid, PublicationPriceClass::City);
+
+        // Kunci klasis Rantepao: Elim terkunci, C.K. belum berkelas jadi tidak ikut.
+        $lw = Livewire::test(ListKelasHargaJemaat::class)->filterTable('memesan', false)
+            ->assertActionHidden('kunci_klasis')
+            ->filterTable('klasis', $this->org['rantepao']->id)
+            ->assertActionVisible('kunci_klasis')
+            ->mountAction('kunci_klasis')->assertMountedActionModalSee(['1 kelas harga akan dikunci', '1 dari 2 belum diklasifikasi'])
+            ->callMountedAction()->assertNotified();
+        $this->assertTrue($this->org['elim']->kelasHarga()->first()->terkunci());
+        $this->assertSame((string) $petugas->id, $this->org['elim']->kelasHarga()->first()->locked_by);
+
+        // Terkunci: klik dan massal tidak mengubah, tampil gembok.
+        $lw->call('setKelas', $this->org['elim']->uid, 'VILLAGE')->assertNotified('Kelas harga terkunci')
+            ->assertDontSeeHtml("setKelas('{$this->org['elim']->uid}', 'CITY')");
+        $this->assertSame(['ditetapkan' => 0, 'dilewati' => 0, 'terkunci' => 1], $svc->assignMany([$this->org['elim']->uid], PublicationPriceClass::Village, timpa: true));
+        $this->assertSame(PublicationPriceClass::City, $this->org['elim']->kelasHarga()->first()->price_class);
+        $this->expectsLockedException(fn () => $svc->clear($this->org['elim']->uid));
+
+        // Petugas Terbitan tidak bisa membuka kunci.
+        $this->assertFalse(KelasHargaJemaatResource::bolehBukaKunci());
+        $lw->assertDontSeeHtml('Buka kunci kelas harga');
+
+        // Keuangan membuka dengan alasan; alasan wajib.
+        $this->sebagai('keuangan');
+        Livewire::test(ListKelasHargaJemaat::class)->filterTable('memesan', false)
+            ->assertTableActionVisible('buka', $this->org['elim'])
+            ->callTableAction('buka', $this->org['elim'], ['alasan' => ''])->assertHasTableActionErrors(['alasan' => 'required'])->unmountAction()
+            ->callTableAction('buka', $this->org['elim'], ['alasan' => 'Salah klasifikasi'])->assertHasNoTableActionErrors()
+            ->call('setKelas', $this->org['elim']->uid, 'VILLAGE');
+        $this->assertSame(PublicationPriceClass::Village, $this->org['elim']->kelasHarga()->first()->price_class);
+
+        $riwayat = $svc->riwayat($this->org['elim']->uid)->map(fn ($l) => $l->keterangan())->all();
+        $this->assertSame(['Kota → Desa', 'Kunci dibuka', 'Dikunci (Kota)', 'kosong → Kota'], $riwayat);
+        $this->assertSame('Salah klasifikasi', $svc->riwayat($this->org['elim']->uid)[1]->reason);
+
+        Livewire::test(ListKelasHargaJemaat::class)->filterTable('memesan', false)
+            ->mountTableAction('riwayat', $this->org['elim'])->assertMountedActionModalSee(['Salah klasifikasi', 'Kota → Desa']);
+    }
+
+    private function expectsLockedException(\Closure $f): void
+    {
+        try {
+            $f();
+            $this->fail('Seharusnya ditolak karena terkunci.');
+        } catch (PriceClassLockedException) {
+            $this->addToAssertionCount(1);
+        }
+    }
+
     public function test_kelas_harga_saringan_wilayah_klasis_di_atas_tabel(): void
     {
         $this->sebagai('keuangan');
@@ -244,7 +301,7 @@ class KatalogTerbitanTest extends TestCase
             ->assertSeeHtml('Semua wilayah')->assertSeeHtml('Semua klasis')
             ->filterTable('klasis', $this->org['rantepao']->id)
             ->assertSee('di Klasis Rantepao sesuai saringan');
-        $this->assertSame(['total' => 2, 'kota' => 1, 'desa' => 0, 'belum' => 1, 'lingkup' => 'Klasis Rantepao'], $lw->instance()->hitung());
+        $this->assertSame(['total' => 2, 'kota' => 1, 'desa' => 0, 'belum' => 1, 'terkunci' => 0, 'lingkup' => 'Klasis Rantepao'], $lw->instance()->hitung());
 
         // Pindah ke wilayah lain: klasis Rantepao dilepas agar tabel tidak kosong tanpa sebab.
         $lw->set('tableFilters.wilayah.value', (string) $this->org['w2']->id)

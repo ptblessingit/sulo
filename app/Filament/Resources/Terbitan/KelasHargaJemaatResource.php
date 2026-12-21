@@ -7,12 +7,15 @@ use App\Domain\Publication\Services\RingkasanPesananService;
 use App\Enums\PublicationPriceClass;
 use App\Filament\Resources\Terbitan\Pages\ListKelasHargaJemaat;
 use App\Models\Organisasi;
+use App\Models\PublicationCongregationPriceClass;
 use App\Models\PublicationEdition;
 use App\Models\PublicationEditionOrder;
 use App\Support\Izin;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
@@ -55,7 +58,7 @@ class KelasHargaJemaatResource extends Resource
     {
         return parent::getEloquentQuery()
             ->whereIn('jenis', Organisasi::JENIS_PEMESAN)
-            ->with(['induk.induk.induk', 'kelasHarga']);
+            ->with(['induk.induk.induk', 'kelasHarga.pengunci']);
     }
 
     public static function table(Table $table): Table
@@ -78,6 +81,13 @@ class KelasHargaJemaatResource extends Resource
                     ->options(fn ($livewire) => static::pilihanKlasis($livewire->tableFilters['wilayah']['value'] ?? null))
                     ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null, fn ($q, $klasis) => static::dalamKlasisAtauWilayah($q, 'id', $klasis))),
                 TernaryFilter::make('aktif')->default(true),
+                SelectFilter::make('kunci')->label('Kunci')->placeholder('Semua')
+                    ->options(['terkunci' => 'Terkunci', 'terbuka' => 'Belum dikunci'])
+                    ->query(fn (Builder $query, array $data) => match ($data['value'] ?? null) {
+                        'terkunci' => $query->whereHas('kelasHarga', fn ($k) => $k->whereNotNull('locked_at')),
+                        'terbuka' => $query->whereDoesntHave('kelasHarga', fn ($k) => $k->whereNotNull('locked_at')),
+                        default => $query,
+                    }),
                 // Yang perlu diklasifikasi dulu: tempat pelayanan yang memesan di tahun berjalan.
                 Filter::make('memesan')->label(fn () => 'Hanya yang memesan '.app(RingkasanPesananService::class)->tahunBawaan())->toggle()->default(true)
                     ->query(fn (Builder $query) => $query->whereIn('uid', PublicationEditionOrder::query()->where('quantity', '>', 0)
@@ -86,9 +96,48 @@ class KelasHargaJemaatResource extends Resource
             ])
             // Wilayah dan klasis selalu tampil di atas tabel; langsung diterapkan saat dipilih.
             ->filtersLayout(FiltersLayout::AboveContent)
-            ->filtersFormColumns(['default' => 1, 'md' => 2, 'xl' => 4])
+            ->filtersFormColumns(['default' => 1, 'md' => 3, 'xl' => 5])
             ->deferFilters(false)
+            ->recordActions([
+                Action::make('riwayat')->label('Riwayat')->icon(Heroicon::OutlinedClock)->iconButton()->color('gray')
+                    ->tooltip('Riwayat kelas harga')
+                    ->modalHeading(fn (Organisasi $r) => 'Riwayat kelas harga · '.$r->nama)
+                    ->modalContent(fn (Organisasi $r) => view('filament.terbitan.riwayat-kelas-harga', [
+                        'kelas' => $r->kelasHarga, 'riwayat' => app(CongregationPriceClassAssignmentService::class)->riwayat($r->uid)]))
+                    ->modalSubmitAction(false)->modalCancelActionLabel('Tutup'),
+                Action::make('buka')->label('Buka kunci')->icon(Heroicon::OutlinedLockOpen)->iconButton()->color('warning')
+                    ->tooltip('Buka kunci kelas harga')
+                    ->visible(fn (Organisasi $r) => static::bolehBukaKunci() && $r->kelasHarga?->terkunci())
+                    ->modalHeading(fn (Organisasi $r) => 'Buka kunci · '.$r->nama)
+                    ->modalDescription(fn (Organisasi $r) => static::catatanBuka([$r->uid]))
+                    ->schema([static::isianAlasan()])
+                    ->action(function (Organisasi $r, array $data) {
+                        app(CongregationPriceClassAssignmentService::class)->bukaKunci([$r->uid], null, $data['alasan']);
+                        Notification::make()->success()->title("{$r->nama}: kunci dibuka")->send();
+                    }),
+            ])
             ->toolbarActions([
+                BulkActionGroup::make([
+                    BulkAction::make('kunci')->label('Kunci kelas yang dipilih')->icon(Heroicon::OutlinedLockClosed)
+                        ->authorize(fn () => static::bolehKelola())
+                        ->requiresConfirmation()->modalHeading('Kunci kelas harga yang dipilih?')
+                        ->modalDescription('Kelas yang dikunci tidak bisa diubah lagi dari layar ini. Membuka kunci hanya bisa oleh Admin atau Keuangan, dengan alasan.')
+                        ->deselectRecordsAfterCompletion()
+                        ->action(function (Collection $records) {
+                            $h = app(CongregationPriceClassAssignmentService::class)->kunci($records->pluck('uid')->all());
+                            Notification::make()->success()->title("{$h['dikunci']} kelas harga dikunci")
+                                ->body(static::rincianKunci($h))->send();
+                        }),
+                    BulkAction::make('buka_kunci')->label('Buka kunci yang dipilih')->icon(Heroicon::OutlinedLockOpen)->color('warning')
+                        ->authorize(fn () => static::bolehBukaKunci())
+                        ->modalDescription(fn (Collection $records) => static::catatanBuka($records->pluck('uid')->all()))
+                        ->schema([static::isianAlasan()])
+                        ->deselectRecordsAfterCompletion()
+                        ->action(function (Collection $records, array $data) {
+                            $n = app(CongregationPriceClassAssignmentService::class)->bukaKunci($records->pluck('uid')->all(), null, $data['alasan']);
+                            Notification::make()->success()->title("{$n} kunci kelas harga dibuka")->send();
+                        }),
+                ])->label('Kunci')->icon(Heroicon::OutlinedLockClosed),
                 BulkActionGroup::make([
                     static::massal(PublicationPriceClass::City),
                     static::massal(PublicationPriceClass::Village),
@@ -102,6 +151,7 @@ class KelasHargaJemaatResource extends Resource
                             $h['dilewati'] && $baris[] = "{$h['dilewati']} dilewati karena sudah terklasifikasi.";
                             $h['tanpa_induk'] && $baris[] = "{$h['tanpa_induk']} dilewati karena Jemaat induknya belum diklasifikasi.";
                             $h['bukan_cabang'] && $baris[] = "{$h['bukan_cabang']} dilewati karena bukan C.K./T.K.";
+                            $h['terkunci'] && $baris[] = "{$h['terkunci']} dilewati karena kelasnya terkunci.";
                             Notification::make()->success()->title('Klasifikasi massal selesai')->body(implode("\n", $baris))->send();
                         }),
                 ])->label('Tetapkan kelas untuk yang dipilih'),
@@ -125,7 +175,8 @@ class KelasHargaJemaatResource extends Resource
             ->action(function (Collection $records, array $data) use ($kelas) {
                 $h = app(CongregationPriceClassAssignmentService::class)->assignMany($records->pluck('uid')->all(), $kelas, (bool) $data['timpa']);
                 Notification::make()->success()->title('Klasifikasi massal selesai')
-                    ->body("{$h['ditetapkan']} unit ditetapkan sebagai {$kelas->label()}.".($h['dilewati'] ? " {$h['dilewati']} dilewati karena sudah terklasifikasi." : ''))
+                    ->body("{$h['ditetapkan']} unit ditetapkan sebagai {$kelas->label()}.".($h['dilewati'] ? " {$h['dilewati']} dilewati karena sudah terklasifikasi." : '')
+                        .($h['terkunci'] ? " {$h['terkunci']} dilewati karena terkunci." : ''))
                     ->send();
             });
     }
@@ -144,6 +195,37 @@ class KelasHargaJemaatResource extends Resource
     public static function bolehKelola(): bool
     {
         return (bool) auth()->user()?->can('kelas_harga.kelola');
+    }
+
+    public static function bolehBukaKunci(): bool
+    {
+        return (bool) auth()->user()?->can('kelas_harga.buka_kunci');
+    }
+
+    /** @param array{dikunci: int, sudah: int, tanpa_kelas: int} $h */
+    public static function rincianKunci(array $h): ?string
+    {
+        $baris = [];
+        $h['sudah'] && $baris[] = "{$h['sudah']} sudah terkunci sebelumnya.";
+        $h['tanpa_kelas'] && $baris[] = "{$h['tanpa_kelas']} belum diklasifikasi, jadi belum dikunci.";
+
+        return $baris ? implode("\n", $baris) : null;
+    }
+
+    /** Peringatan bila yang dibuka sudah dipakai di batch terkunci: harga invoice tidak ikut berubah. */
+    public static function catatanBuka(array $uids): string
+    {
+        $batch = PublicationCongregationPriceClass::whereIn('organization_id', $uids)
+            ->where('lock_source', PublicationCongregationPriceClass::KUNCI_BATCH)->count();
+
+        return 'Setelah dibuka, kelas bisa diubah lagi. Alasan dicatat di riwayat.'
+            .($batch ? " {$batch} di antaranya terkunci karena batch klasis: harga pesanan dan invoice yang sudah dibekukan tidak ikut berubah; perubahan berlaku untuk pesanan berikutnya." : '');
+    }
+
+    private static function isianAlasan(): Textarea
+    {
+        return Textarea::make('alasan')->label('Alasan membuka kunci')->required()->maxLength(255)->rows(2)
+            ->placeholder('Contoh: Jemaat pindah dari wilayah desa ke kota sesuai keputusan klasis');
     }
 
     public static function canViewAny(): bool

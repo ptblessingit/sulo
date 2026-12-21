@@ -17,7 +17,7 @@
                 <div style="flex: {{ $h['desa'] }} 1 0; background: #2BB38A"></div>
                 <div style="flex: {{ $h['belum'] }} 1 0; background: #C9D1D6"></div>
             </div>
-            <span class="sp-kecil sp-redup">{{ $n($h['total']) }} Jemaat, C.K., dan T.K.{{ ($h['lingkup'] ?? null) ? ' di '.$h['lingkup'] : '' }} sesuai saringan</span>
+            <span class="sp-kecil sp-redup">{{ $n($h['total']) }} Jemaat, C.K., dan T.K.{{ ($h['lingkup'] ?? null) ? ' di '.$h['lingkup'] : '' }} sesuai saringan{{ ($h['terkunci'] ?? 0) ? ' · '.$n($h['terkunci']).' terkunci' : '' }}</span>
         </div>
         <div class="sp-kartu sp-kelas-stat"><span class="sp-redup"><i style="background:#0F5163"></i>Kelas Kota</span><strong style="color:#0F5163">{{ $n($h['kota']) }}</strong><span class="sp-kecil sp-redup">memakai harga Kelas Kota</span></div>
         <div class="sp-kartu sp-kelas-stat"><span class="sp-redup"><i style="background:#2BB38A"></i>Kelas Desa</span><strong style="color:#17694F">{{ $n($h['desa']) }}</strong><span class="sp-kecil sp-redup">memakai harga Kelas Desa</span></div>

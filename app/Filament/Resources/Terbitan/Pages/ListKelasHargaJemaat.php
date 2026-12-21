@@ -2,17 +2,20 @@
 
 namespace App\Filament\Resources\Terbitan\Pages;
 
+use App\Domain\Publication\Exceptions\PriceClassLockedException;
 use App\Domain\Publication\Services\CongregationPriceClassAssignmentService;
 use App\Enums\PublicationPriceClass;
 use App\Filament\Resources\Terbitan\KelasHargaJemaatResource;
 use App\Models\Organisasi;
 use App\Models\PublicationCongregationPriceClass;
+use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Builder;
 
 class ListKelasHargaJemaat extends ListRecords
@@ -28,7 +31,7 @@ class ListKelasHargaJemaat extends ListRecords
      * Hitungan untuk ringkasan dan tab, mengikuti saringan yang sedang aktif
      * (wilayah, klasis, aktif, memesan) tetapi tidak mengikuti tab.
      *
-     * @return array{total: int, kota: int, desa: int, belum: int, lingkup: ?string}
+     * @return array{total: int, kota: int, desa: int, belum: int, terkunci: int, lingkup: ?string}
      */
     public function hitung(): array
     {
@@ -38,7 +41,7 @@ class ListKelasHargaJemaat extends ListRecords
     /** Disimpan selama satu permintaan; dikosongkan saat saringan atau kelas berubah. */
     protected ?array $hitungan = null;
 
-    /** @return array{total: int, kota: int, desa: int, belum: int, lingkup: ?string} */
+    /** @return array{total: int, kota: int, desa: int, belum: int, terkunci: int, lingkup: ?string} */
     protected function hitungUlang(): array
     {
         $q = KelasHargaJemaatResource::getEloquentQuery()->withoutEagerLoads();
@@ -51,11 +54,12 @@ class ListKelasHargaJemaat extends ListRecords
             ->selectRaw('price_class, count(*) as n')->groupBy('price_class')->pluck('n', 'price_class');
         $kota = (int) ($kelas[PublicationPriceClass::City->value] ?? 0);
         $desa = (int) ($kelas[PublicationPriceClass::Village->value] ?? 0);
+        $terkunci = PublicationCongregationPriceClass::whereIn('organization_id', (clone $q)->select('uid'))->whereNotNull('locked_at')->count();
 
         $id = $this->tableFilters['klasis']['value'] ?? null ?: ($this->tableFilters['wilayah']['value'] ?? null);
         $lingkup = $id ? Organisasi::whereKey($id)->value('nama') : null;
 
-        return ['total' => $total, 'kota' => $kota, 'desa' => $desa, 'belum' => max(0, $total - $kota - $desa), 'lingkup' => $lingkup];
+        return ['total' => $total, 'kota' => $kota, 'desa' => $desa, 'belum' => max(0, $total - $kota - $desa), 'terkunci' => $terkunci, 'lingkup' => $lingkup];
     }
 
     /** Ganti wilayah: kosongkan klasis yang bukan bagian wilayah itu; hitungan tab ikut saringan. */
@@ -94,15 +98,81 @@ class ListKelasHargaJemaat extends ListRecords
         $pilih = PublicationPriceClass::from($kelas);
         $layanan = app(CongregationPriceClassAssignmentService::class);
 
-        if ($o->kelasHarga?->price_class === $pilih) {
-            $layanan->clear($o->uid);
-            Notification::make()->title("{$o->nama}: kelas harga dikosongkan")->send();
-        } else {
-            $layanan->assign($o->uid, $pilih, ['source' => 'manual']);
-            Notification::make()->success()->title("{$o->nama}: {$pilih->label()}")->send();
+        try {
+            if ($o->kelasHarga?->price_class === $pilih) {
+                $layanan->clear($o->uid);
+                Notification::make()->title("{$o->nama}: kelas harga dikosongkan")->send();
+            } else {
+                $layanan->assign($o->uid, $pilih, ['source' => 'manual']);
+                Notification::make()->success()->title("{$o->nama}: {$pilih->label()}")->send();
+            }
+        } catch (PriceClassLockedException $e) {
+            Notification::make()->warning()->title('Kelas harga terkunci')->body($e->getMessage())->send();
+
+            return;
         }
         $this->hitungan = null;
         unset($this->cachedTabs); // hitungan di tab dihitung ulang; saringan tetap
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            // Muncul setelah satu klasis dipilih di saringan.
+            Action::make('kunci_klasis')
+                ->label(fn () => 'Kunci klasifikasi '.($this->klasisTerpilih()?->nama ?? 'klasis'))
+                ->icon(Heroicon::OutlinedLockClosed)
+                ->visible(fn () => KelasHargaJemaatResource::bolehKelola() && $this->klasisTerpilih())
+                ->requiresConfirmation()
+                ->modalHeading(fn () => 'Kunci klasifikasi '.$this->klasisTerpilih()?->nama.'?')
+                ->modalDescription(function () {
+                    $h = $this->hitungKlasis();
+                    $baru = $h['berkelas'] - $h['sudah'];
+                    $teks = $baru
+                        ? "{$baru} kelas harga akan dikunci".($h['sudah'] ? " ({$h['sudah']} lainnya sudah terkunci)" : '').'. Tombol Kota/Desa-nya tidak bisa diklik lagi; membuka kunci hanya oleh Admin atau Keuangan, dengan alasan.'
+                        : "Semua {$h['sudah']} kelas harga yang sudah ditetapkan di klasis ini sudah terkunci.";
+
+                    return $h['belum'] ? $teks." Perhatian: {$h['belum']} dari {$h['total']} belum diklasifikasi dan belum bisa dikunci." : $teks;
+                })
+                ->modalSubmitActionLabel('Kunci')
+                ->action(function () {
+                    $h = app(CongregationPriceClassAssignmentService::class)->kunci($this->uidKlasis());
+                    $this->hitungan = null;
+                    unset($this->cachedTabs);
+                    Notification::make()->success()->title("{$this->klasisTerpilih()->nama}: {$h['dikunci']} kelas harga dikunci")
+                        ->body(KelasHargaJemaatResource::rincianKunci($h))->send();
+                }),
+        ];
+    }
+
+    private function klasisTerpilih(): ?Organisasi
+    {
+        $id = $this->tableFilters['klasis']['value'] ?? null;
+
+        return $id ? Organisasi::where('jenis', Organisasi::JENIS_KLASIS)->find($id) : null;
+    }
+
+    /** UID semua Jemaat/C.K./T.K. aktif di klasis terpilih, tanpa melihat saringan lain. */
+    private function uidKlasis(): array
+    {
+        $klasis = $this->klasisTerpilih();
+        if (! $klasis) {
+            return [];
+        }
+        $q = KelasHargaJemaatResource::getEloquentQuery()->withoutEagerLoads()->where('aktif', true);
+        $this->getTable()->getFilter('klasis')->apply($q, ['value' => $klasis->id]);
+
+        return $q->pluck('uid')->all();
+    }
+
+    /** @return array{total: int, berkelas: int, sudah: int, belum: int} */
+    private function hitungKlasis(): array
+    {
+        $uid = $this->uidKlasis();
+        $kelas = PublicationCongregationPriceClass::whereIn('organization_id', $uid);
+        $berkelas = (clone $kelas)->count();
+
+        return ['total' => count($uid), 'berkelas' => $berkelas, 'sudah' => $kelas->whereNotNull('locked_at')->count(), 'belum' => count($uid) - $berkelas];
     }
 
     public function content(Schema $schema): Schema

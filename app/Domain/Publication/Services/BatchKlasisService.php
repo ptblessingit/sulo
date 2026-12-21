@@ -6,6 +6,7 @@ use App\Enums\PublicationOrderBatchStatus as St;
 use App\Models\InvoiceTerbitan;
 use App\Models\InvoiceTerbitanBaris;
 use App\Models\Organisasi;
+use App\Models\PublicationCongregationPriceClass;
 use App\Models\PublicationEdition;
 use App\Models\PublicationEditionOrder;
 use App\Models\PublicationOrderBatch;
@@ -92,6 +93,8 @@ class BatchKlasisService
                 $o->update(['price_class_snapshot' => $kelas->value, 'unit_price_snapshot' => $harga, 'subtotal' => $harga * $o->quantity,
                     'verified_at' => $o->verified_at ?? now(), 'verified_by' => $o->verified_by ?? $oleh]);
             }
+            // Kelas yang sudah dipakai untuk membekukan harga ikut dikunci.
+            app(CongregationPriceClassAssignmentService::class)->kunci($pesanan->pluck('organization_id')->all(), $oleh, PublicationCongregationPriceClass::KUNCI_BATCH);
             $b->update(['status' => St::Locked, 'locked_at' => now(), 'locked_by' => $oleh,
                 'verified_at' => $b->verified_at ?? now(), 'verified_by' => $b->verified_by ?? $oleh]);
 

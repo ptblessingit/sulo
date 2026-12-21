@@ -244,3 +244,10 @@ button.sp-ed:hover { border-color: #9FC7D1; }
 .sp-tombol-wa { background: #17694F; border-color: #17694F; color: #FFFFFF; }
 .sp-tombol-wa:hover { background: #12553F; }
 [x-cloak] { display: none !important; }
+
+/* Kelas harga terkunci dan riwayat */
+.sp-kelas-kunci { display: inline-flex; align-items: center; gap: .4rem; }
+.sp-gembok { width: 1rem; height: 1rem; color: #0F5163; opacity: .75; }
+.sp-riwayat { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.sp-riwayat th { text-align: left; font-weight: 600; color: #5b6b73; padding: .4rem .5rem; border-bottom: 1px solid #e3e8eb; }
+.sp-riwayat td { padding: .45rem .5rem; border-bottom: 1px solid #f0f3f5; vertical-align: top; }

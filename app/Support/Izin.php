@@ -39,7 +39,8 @@ final class Izin
                 'terbitan.lihat' => 'Melihat terbitan, edisi, kelas harga, pesanan jemaat, dan matriks',
                 'katalog.kelola' => 'Mengelola terbitan dan edisi, membuka dan menutup pemesanan edisi',
                 'harga_terbitan.kelola' => 'Menetapkan harga edisi (Kelas Kota dan Kelas Desa)',
-                'kelas_harga.kelola' => 'Menetapkan kelas harga jemaat (Kota/Desa)',
+                'kelas_harga.kelola' => 'Menetapkan dan mengunci kelas harga jemaat (Kota/Desa)',
+                'kelas_harga.buka_kunci' => 'Membuka kunci kelas harga jemaat (wajib dengan alasan)',
                 'terbitan_pesanan.catat' => 'Mencatat pesanan jemaat: impor Excel dan input massal',
                 'terbitan_pesanan.verifikasi' => 'Memverifikasi batch pesanan klasis',
                 'terbitan_pesanan.kunci' => 'Mengunci batch klasis (membekukan harga, siap ditagih)',
@@ -115,7 +116,7 @@ final class Izin
                 'nama' => 'Pimpinan',
                 'keterangan' => 'Melihat semua data, menetapkan margin, mengunci, membuka kunci, dan membatalkan pesanan, membatalkan pengiriman.',
                 'semua_izin' => false,
-                'izin' => [...$lihat, 'margin.kelola', 'hpp.hapus', 'pesanan.kunci', 'pesanan.buka_kunci', 'pesanan.batal', 'pengiriman.batal', 'harga_terbitan.kelola', 'kelas_harga.kelola', 'terbitan_pesanan.kunci', 'terbitan_pesanan.buka_kunci'],
+                'izin' => [...$lihat, 'margin.kelola', 'hpp.hapus', 'pesanan.kunci', 'pesanan.buka_kunci', 'pesanan.batal', 'pengiriman.batal', 'harga_terbitan.kelola', 'kelas_harga.kelola', 'kelas_harga.buka_kunci', 'terbitan_pesanan.kunci', 'terbitan_pesanan.buka_kunci'],
             ],
             'petugas_pesanan' => [
                 'nama' => 'Petugas Pesanan',
@@ -135,7 +136,7 @@ final class Izin
                 'keterangan' => 'Invoice dan pembayaran; melihat pesanan dan HPP.',
                 'semua_izin' => false,
                 'izin' => ['invoice.lihat', 'invoice.buat', 'pembayaran.catat', 'pesanan.lihat', 'hpp.lihat', 'laporan.lihat', 'organisasi.lihat', 'harga_terbitan.kelola',
-                    'kelas_harga.kelola', 'terbitan.lihat', 'terbitan_pesanan.kunci', 'invoice_terbitan.lihat', 'invoice_terbitan.buat', 'pembayaran_terbitan.catat'],
+                    'kelas_harga.kelola', 'kelas_harga.buka_kunci', 'terbitan.lihat', 'terbitan_pesanan.kunci', 'invoice_terbitan.lihat', 'invoice_terbitan.buat', 'pembayaran_terbitan.catat'],
             ],
             'petugas_pengiriman' => [
                 'nama' => 'Petugas Gudang & Pengiriman',

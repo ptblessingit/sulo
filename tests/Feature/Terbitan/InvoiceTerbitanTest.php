@@ -107,6 +107,9 @@ class InvoiceTerbitanTest extends TestCase
         $this->assertSame(St::Locked, $this->bMj->fresh()->status);
         $ck = $this->mj->orders()->where('organization_id', $this->org['ck']->uid)->first();
         $this->assertSame(['VILLAGE', 40000, 160000], [$ck->price_class_snapshot->value, $ck->unit_price_snapshot, $ck->subtotal]);
+        // Kelas harga yang dipakai ikut terkunci otomatis.
+        $kh = $this->org['ck']->kelasHarga()->first();
+        $this->assertSame([true, 'BATCH'], [$kh->terkunci(), $kh->lock_source]);
 
         // Setelah dikunci, harga edisi berubah pun snapshot tetap; pesanan tidak bisa diubah.
         $this->mj->prices()->where('price_class', 'VILLAGE')->update(['unit_price' => 99999]);
