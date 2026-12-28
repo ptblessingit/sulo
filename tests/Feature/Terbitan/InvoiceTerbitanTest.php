@@ -31,6 +31,7 @@ use App\Support\InvoiceDotMatrix;
 use App\Support\Terbilang;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -459,5 +460,20 @@ class InvoiceTerbitanTest extends TestCase
             ->assertSee('Ibu Ani')->assertSee('0812-3456-789')->assertSee('28 Des 2026 · 10.15 WITA')->assertSee('Permintaan customer · oleh Matelda')
             ->assertSeeHtml('https://wa.me/628123456789')
             ->sortTable('terakhir_diperbarui', 'desc')->assertCanSeeTableRecords([$o]);
+    }
+
+    public function test_halaman_tagihan_dan_invoice_tidak_menghitung_ulang_per_sel(): void
+    {
+        $this->kelas();
+        $this->kunciSemua();
+        $this->actingAs(User::factory()->peran('petugas_terbitan')->create());
+        foreach ([TagihanJemaat::class => 40, TagihanTerbitan::class => 80] as $halaman => $batas) {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            Livewire::test($halaman)->assertOk();
+            $n = count(DB::getQueryLog());
+            DB::disableQueryLog();
+            $this->assertLessThan($batas, $n, "{$halaman}: {$n} query");
+        }
     }
 }

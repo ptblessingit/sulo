@@ -12,6 +12,7 @@ use App\Models\InvoiceTerbitan;
 use App\Models\InvoiceTerbitanBaris;
 use App\Models\Organisasi;
 use App\Models\Pengaturan;
+use App\Models\PublicationCongregationPriceClass;
 use App\Models\PublicationEdition;
 use App\Models\PublicationOrderBatch;
 use BackedEnum;
@@ -125,15 +126,18 @@ class TagihanTerbitan extends Page implements HasTable
                 InvoiceTerbitanBaris::where('publication_edition_id', $edisi->id)->distinct()->pluck('publication_edition_order_id')));
             $semua = PublicationOrderBatch::where('publication_edition_id', $edisi->id)->get();
             $klasis = Organisasi::with('induk')->whereIn('uid', $semua->pluck('klasis_organization_id'))->get()->keyBy('uid');
+            // Sekali baca untuk semua batch (sebelumnya satu kali per batch klasis).
+            $perKlasis = $layanan->pesananPerKlasis($edisi->id);
+            $berkelas = PublicationCongregationPriceClass::whereIn('organization_id', $perKlasis->flatten()->pluck('organization_id'))->pluck('organization_id')->flip();
             foreach ($semua as $b) {
-                $pesanan = $layanan->pesanan($b);
+                $pesanan = $perKlasis->get($b->klasis_organization_id, collect());
                 $k = $klasis->get($b->klasis_organization_id);
                 $batch[] = [
                     'id' => $b->id, 'klasis' => $k?->nama ?? 'Klasis tidak ditemukan', 'klasis_uid' => $b->klasis_organization_id, 'wilayah' => $k?->induk?->nama,
                     'urut' => [(int) ($k?->induk?->urutan ?? 9999), (int) ($k?->urutan ?? 9999), $k?->nama],
                     'status' => $b->status, 'penerima' => $pesanan->count(), 'eksemplar' => (int) $pesanan->sum('quantity'),
                     'ditagih' => $pesanan->filter(fn ($o) => ($ditagih[$o->id] ?? 0) >= $o->quantity)->count(),
-                    'tanpa_kelas' => $b->status === St::Locked ? 0 : $layanan->tanpaKelas($b)->count(),
+                    'tanpa_kelas' => $b->status === St::Locked ? 0 : $pesanan->reject(fn ($o) => $berkelas->has($o->organization_id))->count(),
                 ];
             }
             usort($batch, fn ($a, $b) => $a['urut'] <=> $b['urut']);

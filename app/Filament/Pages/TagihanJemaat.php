@@ -72,9 +72,21 @@ class TagihanJemaat extends Page implements HasTable
         $this->resetTable();
     }
 
+    /**
+     * Tagihan semua tempat pelayanan untuk tahun terpilih. Dihitung SEKALI per permintaan
+     * (dipakai oleh setiap sel, saringan, dan ringkasan); dikosongkan setelah aksi atau ganti tahun.
+     */
     private function data(): array
     {
-        return app(TagihanJemaatService::class)->semua((int) $this->tahun);
+        return $this->dataTagihan[$this->tahun] ??= app(TagihanJemaatService::class)->semua((int) $this->tahun);
+    }
+
+    /** @var array<int|string, array> tidak disimpan Livewire antar-permintaan */
+    protected array $dataTagihan = [];
+
+    protected function afterActionCalled(Action $action): void
+    {
+        $this->dataTagihan = [];
     }
 
     private function t(Organisasi $o): array

@@ -36,6 +36,20 @@ class BatchKlasisService
             ->filter(fn ($o) => ($peta[$o->organization_id] ?? null) === $b->klasis_organization_id)->values();
     }
 
+    /**
+     * Semua pesanan (jumlah > 0) satu edisi, dikelompokkan per klasis, dalam satu query.
+     * Untuk ringkasan banyak batch sekaligus (halaman Invoice).
+     *
+     * @return Collection<string, Collection<int, PublicationEditionOrder>>
+     */
+    public function pesananPerKlasis(string $edisiId): Collection
+    {
+        $peta = $this->peta($edisiId);
+
+        return PublicationEditionOrder::where('publication_edition_id', $edisiId)->where('quantity', '>', 0)->get()
+            ->groupBy(fn ($o) => $peta[$o->organization_id] ?? '');
+    }
+
     /** @return array<string, string> */
     private function peta(string $edisiId): array
     {
