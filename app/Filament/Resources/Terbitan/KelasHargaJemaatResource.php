@@ -6,6 +6,7 @@ use App\Domain\Publication\Services\CongregationPriceClassAssignmentService;
 use App\Domain\Publication\Services\RingkasanPesananService;
 use App\Enums\PublicationPriceClass;
 use App\Filament\Resources\Terbitan\Pages\ListKelasHargaJemaat;
+use App\Models\AlamatOrganisasi;
 use App\Models\Organisasi;
 use App\Models\PublicationCongregationPriceClass;
 use App\Models\PublicationEdition;
@@ -16,9 +17,11 @@ use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Grid;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ViewColumn;
@@ -30,6 +33,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 use UnitEnum;
 
 /**
@@ -58,7 +62,7 @@ class KelasHargaJemaatResource extends Resource
     {
         return parent::getEloquentQuery()
             ->whereIn('jenis', Organisasi::JENIS_PEMESAN)
-            ->with(['induk.induk.induk', 'kelasHarga.pengunci']);
+            ->with(['induk.induk.induk', 'induk.alamat', 'kelasHarga.pengunci', 'alamat']);
     }
 
     public static function table(Table $table): Table
@@ -72,6 +76,10 @@ class KelasHargaJemaatResource extends Resource
                 TextColumn::make('nama_wilayah')->label('Wilayah')->state(fn (Organisasi $r) => $r->wilayah()?->nama)->placeholder('–')->toggleable(),
                 // Tombol Kota/Desa langsung di baris; klik tombol yang aktif untuk mengosongkan.
                 ViewColumn::make('kelas_harga')->label('Kelas harga')->view('filament.terbitan.kolom-kelas-harga'),
+                TextColumn::make('alamat_kirim')->label('Alamat kirim')->toggleable()->wrap()
+                    ->state(fn (Organisasi $r) => filled($r->alamat?->alamat) ? Str::limit($r->alamat->lengkap, 60) : 'Belum ada alamat')
+                    ->color(fn (Organisasi $r) => filled($r->alamat?->alamat) ? null : 'warning')
+                    ->description(fn (Organisasi $r) => collect([$r->alamat?->nama_penerima, $r->alamat?->telepon])->filter()->implode(' · ') ?: null),
             ])
             ->filters([
                 SelectFilter::make('wilayah')->label('Wilayah')->placeholder('Semua wilayah')
@@ -81,6 +89,13 @@ class KelasHargaJemaatResource extends Resource
                     ->options(fn ($livewire) => static::pilihanKlasis($livewire->tableFilters['wilayah']['value'] ?? null))
                     ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null, fn ($q, $klasis) => static::dalamKlasisAtauWilayah($q, 'id', $klasis))),
                 TernaryFilter::make('aktif')->default(true),
+                SelectFilter::make('alamat')->label('Alamat')->placeholder('Semua')
+                    ->options(['ada' => 'Sudah ada alamat', 'belum' => 'Belum ada alamat'])
+                    ->query(fn (Builder $query, array $data) => match ($data['value'] ?? null) {
+                        'ada' => $query->whereHas('alamat', fn ($a) => $a->whereNotNull('alamat')->where('alamat', '<>', '')),
+                        'belum' => $query->whereDoesntHave('alamat', fn ($a) => $a->whereNotNull('alamat')->where('alamat', '<>', '')),
+                        default => $query,
+                    }),
                 SelectFilter::make('kunci')->label('Kunci')->placeholder('Semua')
                     ->options(['terkunci' => 'Terkunci', 'terbuka' => 'Belum dikunci'])
                     ->query(fn (Builder $query, array $data) => match ($data['value'] ?? null) {
@@ -96,9 +111,36 @@ class KelasHargaJemaatResource extends Resource
             ])
             // Wilayah dan klasis selalu tampil di atas tabel; langsung diterapkan saat dipilih.
             ->filtersLayout(FiltersLayout::AboveContent)
-            ->filtersFormColumns(['default' => 1, 'md' => 3, 'xl' => 5])
+            ->filtersFormColumns(['default' => 1, 'md' => 3, 'xl' => 6])
             ->deferFilters(false)
             ->recordActions([
+                Action::make('alamat')->label('Alamat')->icon(Heroicon::OutlinedMapPin)->iconButton()
+                    ->color(fn (Organisasi $r) => filled($r->alamat?->alamat) ? 'gray' : 'warning')
+                    ->tooltip(fn (Organisasi $r) => filled($r->alamat?->alamat) ? 'Ubah alamat kirim' : 'Isi alamat kirim')
+                    ->authorize(fn () => static::bolehKelola())
+                    ->modalHeading(fn (Organisasi $r) => 'Alamat kirim · '.$r->nama)
+                    ->modalDescription(fn (Organisasi $r) => static::petunjukAlamat($r))
+                    ->fillForm(fn (Organisasi $r) => static::isiAwalAlamat($r))
+                    ->schema([
+                        TextInput::make('nama_penerima')->label('Nama penerima')->maxLength(255),
+                        TextInput::make('telepon')->label('No. HP / telepon')->tel()->maxLength(30),
+                        Textarea::make('alamat')->label('Alamat')->required()->rows(2)->maxLength(1000)
+                            ->placeholder('Jalan / dusun / lembang, patokan'),
+                        Grid::make(2)->schema([
+                            TextInput::make('desa')->label('Desa / kelurahan / lembang')->maxLength(255),
+                            TextInput::make('kecamatan')->label('Kecamatan')->maxLength(255),
+                            TextInput::make('kabupaten')->label('Kabupaten / kota')->maxLength(255),
+                            TextInput::make('provinsi')->label('Provinsi')->maxLength(255),
+                            TextInput::make('kode_pos')->label('Kode pos')->maxLength(20),
+                        ]),
+                    ])
+                    ->modalSubmitAction(fn (Action $action) => $action->label('Simpan alamat')->color('primary'))
+                    ->action(function (Organisasi $record, array $data) {
+                        $nilai = collect($data)->only(['nama_penerima', 'telepon', 'alamat', 'desa', 'kecamatan', 'kabupaten', 'provinsi', 'kode_pos'])
+                            ->map(fn ($v) => blank($v) ? null : trim((string) $v))->all();
+                        AlamatOrganisasi::updateOrCreate(['organisasi_id' => $record->id], [...$nilai, 'sumber' => static::SUMBER_ALAMAT_MANUAL]);
+                        Notification::make()->success()->title("{$record->nama}: alamat disimpan")->send();
+                    }),
                 Action::make('riwayat')->label('Riwayat')->icon(Heroicon::OutlinedClock)->iconButton()->color('gray')
                     ->tooltip('Riwayat kelas harga')
                     ->modalHeading(fn (Organisasi $r) => 'Riwayat kelas harga · '.$r->nama)
@@ -195,6 +237,38 @@ class KelasHargaJemaatResource extends Resource
     public static function bolehKelola(): bool
     {
         return (bool) auth()->user()?->can('kelas_harga.kelola');
+    }
+
+    /** Alamat yang diisi petugas di SULO (bukan dari sinkronisasi atau pemulihan). */
+    public const SUMBER_ALAMAT_MANUAL = 'SULO';
+
+    /** Isian awal: alamat yang ada, atau kontak dari pesanan terakhir bila belum ada alamat. */
+    public static function isiAwalAlamat(Organisasi $r): array
+    {
+        if ($r->alamat) {
+            return $r->alamat->only(['nama_penerima', 'telepon', 'alamat', 'desa', 'kecamatan', 'kabupaten', 'provinsi', 'kode_pos']);
+        }
+        $k = (array) (PublicationEditionOrder::where('organization_id', $r->uid)->whereNotNull('metadata')->latest('updated_at')->first()?->metadata['public_order'] ?? []);
+
+        return ['nama_penerima' => $k['contact_name'] ?? null, 'telepon' => $k['contact_phone'] ?? null, 'alamat' => $k['delivery_address'] ?? null];
+    }
+
+    public static function petunjukAlamat(Organisasi $r): ?string
+    {
+        $teks = [];
+        if (! $r->alamat && filled(static::isiAwalAlamat($r)['alamat'] ?? null)) {
+            $teks[] = 'Diisi dari kontak di formulir pesanan terakhir; periksa sebelum menyimpan.';
+        }
+        if ($r->alamat?->sumber) {
+            $teks[] = 'Sumber sekarang: '.match ($r->alamat->sumber) {
+                'SIGET_LAMA' => 'Alamat.xlsm (SIGET lama)', 'SIGET_LAMA_FORM' => 'formulir pesanan lama', self::SUMBER_ALAMAT_MANUAL => 'diisi petugas', default => $r->alamat->sumber,
+            }.'.';
+        }
+        if (in_array($r->jenis, Organisasi::JENIS_CABANG, true) && filled($r->induk?->alamat?->alamat)) {
+            $teks[] = 'Alamat Jemaat induk ('.$r->induk->nama.'): '.$r->induk->alamat->lengkap;
+        }
+
+        return $teks ? implode(' ', $teks) : null;
     }
 
     public static function bolehBukaKunci(): bool
