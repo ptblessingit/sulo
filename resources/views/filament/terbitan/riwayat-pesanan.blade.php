@@ -11,11 +11,11 @@
         <p class="sp-kecil sp-redup">Belum ada perubahan tercatat untuk pesanan ini.</p>
     @else
         <table class="sp-riwayat">
-            <thead><tr><th>Waktu</th><th>Jumlah</th><th>Sumber</th><th>Oleh</th><th>Alasan</th></tr></thead>
+            <thead><tr><th>Waktu (WITA)</th><th>Jumlah</th><th>Sumber</th><th>Oleh</th><th>Alasan</th></tr></thead>
             <tbody>
             @foreach ($riwayat as $c)
                 <tr>
-                    <td>{{ $c->created_at?->timezone(config('app.timezone'))->translatedFormat('j M Y H:i') }}</td>
+                    <td>{{ $c->created_at?->timezone('Asia/Makassar')->translatedFormat('j M Y H.i') }}</td>
                     <td style="white-space:nowrap">{{ $c->old_quantity }} → <strong>{{ $c->new_quantity }}</strong>
                         <span class="sp-redup">({{ $c->quantity_delta > 0 ? '+' : '' }}{{ $c->quantity_delta }})</span></td>
                     <td>{{ $sumber($c->source) }}</td>

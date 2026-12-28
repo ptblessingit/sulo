@@ -17,6 +17,7 @@ use App\Filament\Pages\TagihanTerbitan;
 use App\Filament\Resources\Terbitan\KelasHargaJemaatResource;
 use App\Filament\Resources\Terbitan\Pages\ListKelasHargaJemaat;
 use App\Filament\Resources\Terbitan\Pages\ListPesananJemaat;
+use App\Filament\Resources\Terbitan\PesananJemaatResource;
 use App\Http\Controllers\InvoiceTerbitanController;
 use App\Models\InvoiceTerbitan;
 use App\Models\Organisasi;
@@ -29,6 +30,7 @@ use App\Models\User;
 use App\Support\InvoiceDotMatrix;
 use App\Support\Terbilang;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -432,5 +434,30 @@ class InvoiceTerbitanTest extends TestCase
             ->callTableAction('kredit', $this->org['elim'], ['alasan' => 'Majelis minta dikurangi 4'])->assertNotified();
         $this->assertSame(1, InvoiceTerbitan::where('jenis', InvoiceTerbitan::KREDIT)->count());
         Livewire::test(TagihanTerbitan::class)->assertSee('SL-NK-2027-000001')->assertSee('Nota kredit');
+    }
+
+    public function test_daftar_pesanan_menampilkan_pembaruan_terakhir_dan_kontak(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-28 02:15:00', 'UTC'));
+        $o = $this->mj->orders()->where('organization_id', $this->org['elim']->uid)->first();
+        $o->update(['metadata' => ['public_order' => ['contact_name' => 'Ibu Ani', 'contact_phone' => '0812-3456-789', 'submitted_at' => '2026-11-08T11:15:37+08:00', 'source' => 'PEMULIHAN_EXCEL']]]);
+        $o->changes()->update(['source' => 'PEMULIHAN_EXCEL']); // pesanan ini hanya hasil impor
+
+        // Hanya dipulihkan: memakai waktu kirim formulir aslinya.
+        $this->assertSame(['8 Nov 2026 11.15', 'Ibu Ani', 'Tautan pesanan (data lama)'],
+            [$o->fresh()->pembaruanTerakhir()['waktu']->timezone('Asia/Makassar')->format('j M Y H.i'), $o->fresh()->pembaruanTerakhir()['oleh'], $o->fresh()->pembaruanTerakhir()['lewat']]);
+
+        $petugas = User::factory()->peran('petugas_terbitan')->create(['name' => 'Matelda']);
+        $this->actingAs($petugas);
+        app(UbahPesananService::class)->ubah($this->mj, $this->org['elim']->uid, 22, 'Majelis tambah 2 lewat WA');
+        $p = $o->fresh()->pembaruanTerakhir();
+        $this->assertSame(['28 Des 2026 10.15', 'Matelda', 'Permintaan customer', 'Majelis tambah 2 lewat WA'],
+            [$p['waktu']->timezone('Asia/Makassar')->translatedFormat('j M Y H.i'), $p['oleh'], $p['lewat'], $p['alasan']]);
+        $this->assertSame('https://wa.me/628123456789', PesananJemaatResource::tautanWa('0812-3456-789'));
+
+        Livewire::withQueryParams(['tahun' => 2027, 'edisi' => $this->mj->id])->test(ListPesananJemaat::class)
+            ->assertSee('Ibu Ani')->assertSee('0812-3456-789')->assertSee('28 Des 2026 · 10.15 WITA')->assertSee('Permintaan customer · oleh Matelda')
+            ->assertSeeHtml('https://wa.me/628123456789')
+            ->sortTable('terakhir_diperbarui', 'desc')->assertCanSeeTableRecords([$o]);
     }
 }
