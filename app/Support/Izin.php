@@ -60,7 +60,7 @@ final class Izin
                 'pengiriman.siapkan' => 'Menyiapkan batch, memilih metode, mencetak label dan daftar kemasan',
                 'pengiriman.kirim' => 'Mengisi resi dan menandai pesanan dikirim atau diterima',
                 'pengiriman.batal' => 'Membatalkan batch pengiriman',
-                'alamat.kelola' => 'Mengelola alamat penerima',
+                'alamat.kelola' => 'Mengelola alamat penerima (alamat pengiriman jemaat)',
                 'alamat.impor' => 'Mengimpor alamat dari Excel',
             ],
             'Administrasi' => [
@@ -128,9 +128,9 @@ final class Izin
             ],
             'petugas_terbitan' => [
                 'nama' => 'Petugas Terbitan',
-                'keterangan' => 'Hanya Terbitan & Distribusi: edisi, kelas harga jemaat, pesanan jemaat (impor, verifikasi, ubah atas permintaan customer), melihat dan mencetak invoice.',
+                'keterangan' => 'Hanya Terbitan & Distribusi: edisi, kelas harga jemaat, alamat pengiriman, pesanan jemaat (impor, verifikasi, ubah atas permintaan customer), melihat dan mencetak invoice.',
                 'semua_izin' => false,
-                'izin' => ['terbitan.lihat', 'katalog.kelola', 'kelas_harga.kelola', 'terbitan_pesanan.catat', 'terbitan_pesanan.ubah', 'terbitan_pesanan.verifikasi', 'invoice_terbitan.lihat'],
+                'izin' => ['terbitan.lihat', 'katalog.kelola', 'kelas_harga.kelola', 'alamat.kelola', 'terbitan_pesanan.catat', 'terbitan_pesanan.ubah', 'terbitan_pesanan.verifikasi', 'invoice_terbitan.lihat'],
             ],
             'keuangan' => [
                 'nama' => 'Keuangan',

@@ -31,7 +31,7 @@ class ListKelasHargaJemaat extends ListRecords
      * Hitungan untuk ringkasan dan tab, mengikuti saringan yang sedang aktif
      * (wilayah, klasis, aktif, memesan) tetapi tidak mengikuti tab.
      *
-     * @return array{total: int, kota: int, desa: int, belum: int, terkunci: int, tanpa_alamat: int, lingkup: ?string}
+     * @return array{total: int, kota: int, desa: int, belum: int, terkunci: int, lingkup: ?string}
      */
     public function hitung(): array
     {
@@ -41,7 +41,7 @@ class ListKelasHargaJemaat extends ListRecords
     /** Disimpan selama satu permintaan; dikosongkan saat saringan atau kelas berubah. */
     protected ?array $hitungan = null;
 
-    /** @return array{total: int, kota: int, desa: int, belum: int, terkunci: int, tanpa_alamat: int, lingkup: ?string} */
+    /** @return array{total: int, kota: int, desa: int, belum: int, terkunci: int, lingkup: ?string} */
     protected function hitungUlang(): array
     {
         $q = KelasHargaJemaatResource::getEloquentQuery()->withoutEagerLoads();
@@ -55,12 +55,11 @@ class ListKelasHargaJemaat extends ListRecords
         $kota = (int) ($kelas[PublicationPriceClass::City->value] ?? 0);
         $desa = (int) ($kelas[PublicationPriceClass::Village->value] ?? 0);
         $terkunci = PublicationCongregationPriceClass::whereIn('organization_id', (clone $q)->select('uid'))->whereNotNull('locked_at')->count();
-        $tanpaAlamat = (clone $q)->whereDoesntHave('alamat', fn ($a) => $a->whereNotNull('alamat')->where('alamat', '<>', ''))->count();
 
         $id = $this->tableFilters['klasis']['value'] ?? null ?: ($this->tableFilters['wilayah']['value'] ?? null);
         $lingkup = $id ? Organisasi::whereKey($id)->value('nama') : null;
 
-        return ['total' => $total, 'kota' => $kota, 'desa' => $desa, 'belum' => max(0, $total - $kota - $desa), 'terkunci' => $terkunci, 'tanpa_alamat' => $tanpaAlamat, 'lingkup' => $lingkup];
+        return ['total' => $total, 'kota' => $kota, 'desa' => $desa, 'belum' => max(0, $total - $kota - $desa), 'terkunci' => $terkunci, 'lingkup' => $lingkup];
     }
 
     /** Ganti wilayah: kosongkan klasis yang bukan bagian wilayah itu; hitungan tab ikut saringan. */

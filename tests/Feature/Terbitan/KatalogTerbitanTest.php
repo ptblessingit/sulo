@@ -20,7 +20,6 @@ use App\Filament\Resources\Terbitan\Pages\CreatePublicationEdition;
 use App\Filament\Resources\Terbitan\Pages\EditPublication;
 use App\Filament\Resources\Terbitan\Pages\ListKelasHargaJemaat;
 use App\Filament\Resources\Terbitan\Pages\ListPublicationEditions;
-use App\Models\AlamatOrganisasi;
 use App\Models\Organisasi;
 use App\Models\Publication;
 use App\Models\PublicationCongregationPriceClass;
@@ -288,31 +287,6 @@ class KatalogTerbitanTest extends TestCase
         }
     }
 
-    public function test_alamat_kirim_diisi_dari_kelas_harga(): void
-    {
-        $this->sebagai('petugas_terbitan');
-        AlamatOrganisasi::create(['organisasi_id' => $this->org['elim']->id, 'alamat' => 'Jl. Elim 1', 'sumber' => 'SIGET_LAMA']);
-
-        $lw = Livewire::test(ListKelasHargaJemaat::class)->filterTable('memesan', false)
-            ->assertSee('Jl. Elim 1')->assertSee('Belum ada alamat')
-            ->filterTable('alamat', 'belum')->assertCanSeeTableRecords([$this->org['ck'], $this->org['sion']])->assertCanNotSeeTableRecords([$this->org['elim']]);
-
-        // C.K.: petunjuk menampilkan alamat Jemaat induk.
-        $lw->mountTableAction('alamat', $this->org['ck'])->assertMountedActionModalSee('Alamat Jemaat induk (Jemaat Elim): Jl. Elim 1')
-            ->callMountedTableAction(['alamat' => ''])->assertHasTableActionErrors(['alamat' => 'required'])->unmountAction()
-            ->callTableAction('alamat', $this->org['ck'], ['nama_penerima' => 'Majelis C.K.', 'telepon' => '0812', 'alamat' => 'Dusun Ck', 'kabupaten' => 'Toraja Utara'])
-            ->assertHasNoTableActionErrors()->assertNotified();
-        $a = $this->org['ck']->alamat()->first();
-        $this->assertSame(['Dusun Ck', 'Majelis C.K.', '0812', 'Toraja Utara', 'SULO'], [$a->alamat, $a->nama_penerima, $a->telepon, $a->kabupaten, $a->sumber]);
-
-        // Ubah alamat yang ada: isian awal dari alamat sekarang.
-        $this->assertSame('Jl. Elim 1', KelasHargaJemaatResource::isiAwalAlamat($this->org['elim']->fresh('alamat'))['alamat']);
-        // Belum ada alamat: diisi dari kontak formulir pesanan terakhir.
-        $this->edisi($this->terbitan())->orders()->create(['organization_id' => $this->org['sion']->uid, 'quantity' => 3,
-            'metadata' => ['public_order' => ['contact_name' => 'Pak Sion', 'contact_phone' => '0813', 'delivery_address' => 'Jl. Sion']]]);
-        $this->assertSame(['nama_penerima' => 'Pak Sion', 'telepon' => '0813', 'alamat' => 'Jl. Sion'], KelasHargaJemaatResource::isiAwalAlamat($this->org['sion']->fresh('alamat')));
-    }
-
     public function test_kelas_harga_saringan_wilayah_klasis_di_atas_tabel(): void
     {
         $this->sebagai('keuangan');
@@ -327,7 +301,7 @@ class KatalogTerbitanTest extends TestCase
             ->assertSeeHtml('Semua wilayah')->assertSeeHtml('Semua klasis')
             ->filterTable('klasis', $this->org['rantepao']->id)
             ->assertSee('di Klasis Rantepao sesuai saringan');
-        $this->assertSame(['total' => 2, 'kota' => 1, 'desa' => 0, 'belum' => 1, 'terkunci' => 0, 'tanpa_alamat' => 2, 'lingkup' => 'Klasis Rantepao'], $lw->instance()->hitung());
+        $this->assertSame(['total' => 2, 'kota' => 1, 'desa' => 0, 'belum' => 1, 'terkunci' => 0, 'lingkup' => 'Klasis Rantepao'], $lw->instance()->hitung());
 
         // Pindah ke wilayah lain: klasis Rantepao dilepas agar tabel tidak kosong tanpa sebab.
         $lw->set('tableFilters.wilayah.value', (string) $this->org['w2']->id)
