@@ -5,7 +5,11 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** Salinan alamat organisasi dari SIGET. Hanya diubah oleh sinkronisasi. */
+/**
+ * Alamat organisasi. Sumber: sinkronisasi API SIGET (`sumber` dari API), atau pemulihan dari
+ * database SIGET lama (`sumber` = SIGET_LAMA, perintah sulo:pulihkan-siget-lama).
+ * Perhatian: sinkron `--dari=siget` menghapus alamat yang tidak ada di daftar API.
+ */
 class AlamatOrganisasi extends Model
 {
     protected $table = 'alamat_organisasi';

@@ -37,7 +37,7 @@ class UbahPesananService
     /**
      * @return array{lama: int, baru: int, status_batch: St, harga: ?int, tertagih: int, dampak: ?string, selisih_eks: int, selisih_rp: ?int}
      */
-    public function ubah(PublicationEdition $edisi, string $orgUid, int $jumlah, string $alasan, ?string $oleh = null): array
+    public function ubah(PublicationEdition $edisi, string $orgUid, int $jumlah, string $alasan, ?string $oleh = null, string $sumber = self::SUMBER): array
     {
         $alasan = trim($alasan);
         if ($alasan === '') {
@@ -50,7 +50,7 @@ class UbahPesananService
             ?? throw ValidationException::withMessages(['organisasi' => 'Jemaat / C.K. / T.K. tidak ditemukan.']);
         $klasis = $org->klasis() ?? throw ValidationException::withMessages(['organisasi' => "{$org->nama} belum jelas klasisnya di data SIMPEG."]);
 
-        return DB::transaction(function () use ($edisi, $org, $klasis, $jumlah, $alasan, $oleh) {
+        return DB::transaction(function () use ($edisi, $org, $klasis, $jumlah, $alasan, $oleh, $sumber) {
             $b = $this->batch->getOrCreate($edisi, $klasis->uid);
             $b = PublicationOrderBatch::whereKey($b->id)->lockForUpdate()->first();
             $ada = PublicationEditionOrder::where('publication_edition_id', $edisi->id)->where('organization_id', $org->uid)->lockForUpdate()->first();
@@ -62,7 +62,7 @@ class UbahPesananService
                 throw ValidationException::withMessages(['jumlah' => "Jumlah pesanan {$org->nama} sudah {$jumlah}."]);
             }
 
-            $order = $this->simpan->save($edisi, [$org->uid => $jumlah], $klasis->uid, self::SUMBER, abaikanKunci: true, alasan: $alasan)[$org->uid];
+            $order = $this->simpan->save($edisi, [$org->uid => $jumlah], $klasis->uid, $sumber, abaikanKunci: true, alasan: $alasan)[$org->uid];
 
             if ($b->status === St::Locked) {
                 // Harga tetap: pakai yang sudah dibekukan; pesanan baru dibekukan sekarang.

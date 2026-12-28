@@ -5,6 +5,7 @@ use App\Models\User;
 use App\Services\Organisasi\SinkronOrganisasiGagal;
 use App\Services\Organisasi\SinkronOrganisasiService;
 use App\Services\Organisasi\SumberOrganisasi;
+use App\Services\Pemulihan\PemulihanSigetLama;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -140,3 +141,41 @@ Artisan::command('sulo:beri-peran {email} {peran : Kode peran, mis. admin}', fun
 
     return 0;
 })->purpose('Memberi peran ke pengguna (mis. untuk admin pertama atau pemulihan akses)');
+
+Artisan::command('sulo:pulihkan-siget-lama {berkas : Berkas JSON ekspor dari database SIGET lama} {--simpan : Simpan kelas dan alamat yang belum ada di SULO (tanpa ini hanya uji)} {--tanpa-nama : Jangan mencocokkan alamat lewat nama untuk baris yang tidak punya id}', function (PemulihanSigetLama $pulih) {
+    try {
+        $data = $pulih::baca($this->argument('berkas'));
+    } catch (Throwable $e) {
+        $this->error($e->getMessage());
+
+        return 1;
+    }
+    $simpan = (bool) $this->option('simpan');
+    $this->line(($simpan ? 'SIMPAN' : 'UJI (tidak ada yang diubah)').' · '.($data['sumber'] ?? '').' · '.count($data['kelas']).' kelas, '.count($data['alamat']).' alamat, '.count($data['pesanan'] ?? []).' pesanan, '.count($data['invoice'] ?? []).' invoice');
+    $pulih->jalankan($data, $simpan, ! $this->option('tanpa-nama'));
+
+    $label = [
+        'baru' => $simpan ? 'disimpan' : 'akan disimpan', 'sama' => 'sudah sama', 'beda_tidak_ditimpa' => 'beda (SULO dipertahankan)',
+        'organisasi_tidak_ditemukan' => 'organisasi tidak ditemukan', 'bukan_pemesan' => 'bukan Jemaat/C.K./T.K.', 'kelas_tidak_dikenal' => 'kelas tidak dikenal',
+        'ganda_di_berkas' => 'ganda di berkas', 'alamat_kosong' => 'alamat kosong',
+        'tidak_ada_di_sulo' => 'tidak ada di SULO', 'jumlah_beda' => 'jumlah berbeda', 'edisi_tidak_ada_di_sulo' => 'edisi tidak ada di SULO',
+        'tambah' => $simpan ? 'ditambahkan' : 'akan ditambahkan', 'perbarui' => $simpan ? 'jumlah diperbarui dari SIGET lama' : 'jumlah akan diperbarui dari SIGET lama',
+        'beda_sulo_dipertahankan' => 'beda (sudah diubah di SULO, dipertahankan)', 'gagal' => 'gagal (lihat laporan)',
+        'diisi' => $simpan ? 'kontak diisi' : 'kontak akan diisi', 'sudah_ada' => 'sudah ada', 'pesanan_tidak_ada' => 'pesanan tidak ada di SULO',
+        'alamat_dari_formulir' => $simpan ? 'diisi dari alamat kirim formulir' : 'akan diisi dari alamat kirim formulir', 'alamat_sudah_ada' => 'alamat sudah ada (formulir diabaikan)',
+        'impor' => $simpan ? 'diimpor' : 'akan diimpor', 'klasis_tidak_diketahui' => 'klasis tidak diketahui',
+    ];
+    foreach ($pulih->ringkasan as $bagian => $hitung) {
+        $this->newLine();
+        $this->info(ucfirst($bagian).($bagian === 'pesanan' && ($data['format'] ?? '') !== $pulih::FORMAT_2 ? ' (hanya dibandingkan)' : ''));
+        $this->table(['Hasil', 'Jumlah'], collect($hitung)->map(fn ($n, $s) => [$label[$s] ?? $s, $n])->values()->all());
+    }
+    $path = $pulih->tulisLaporan(storage_path('app/private/pemulihan/laporan-siget-lama-'.now()->format('Ymd-His').'.csv'));
+    $this->newLine();
+    $this->line('Laporan rinci: '.$path);
+    if (! $simpan) {
+        $this->comment('Periksa laporan, lalu jalankan lagi dengan --simpan.');
+    }
+
+    return 0;
+})->purpose('Memulihkan kelas harga, alamat, pesanan, kontak, dan invoice lama dari ekspor database SIGET lama (uji dulu, lalu --simpan)');

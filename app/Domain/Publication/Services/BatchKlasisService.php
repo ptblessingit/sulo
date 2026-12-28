@@ -3,6 +3,7 @@
 namespace App\Domain\Publication\Services;
 
 use App\Enums\PublicationOrderBatchStatus as St;
+use App\Enums\PublicationPriceClass;
 use App\Models\InvoiceTerbitan;
 use App\Models\InvoiceTerbitanBaris;
 use App\Models\Organisasi;
@@ -88,8 +89,15 @@ class BatchKlasisService
             if ($pesanan->isEmpty()) {
                 throw ValidationException::withMessages(['batch' => 'Batch ini belum berisi pesanan.']);
             }
+            // Pesanan yang sudah ditagih (mis. invoice lama yang dipulihkan) memakai harga dan kelas di invoicenya.
+            $tertagih = InvoiceTerbitanBaris::query()->join('invoice_terbitan as i', 'i.id', '=', 'invoice_terbitan_baris.invoice_terbitan_id')
+                ->whereIn('publication_edition_order_id', $pesanan->pluck('id'))->where('i.status', InvoiceTerbitan::TERBIT)->where('i.jenis', InvoiceTerbitan::TAGIHAN)
+                ->orderBy('i.nomor')->get(['publication_edition_order_id', 'harga', 'i.kelas_harga'])->keyBy('publication_edition_order_id');
             foreach ($pesanan as $o) {
-                ['kelas' => $kelas, 'harga' => $harga] = $this->harga->hargaUntuk($o->organization_id, $edisi);
+                $t = $tertagih->get($o->id);
+                ['kelas' => $kelas, 'harga' => $harga] = $t && PublicationPriceClass::tryFrom((string) $t->kelas_harga)
+                    ? ['kelas' => PublicationPriceClass::from($t->kelas_harga), 'harga' => (int) $t->harga]
+                    : $this->harga->hargaUntuk($o->organization_id, $edisi);
                 $o->update(['price_class_snapshot' => $kelas->value, 'unit_price_snapshot' => $harga, 'subtotal' => $harga * $o->quantity,
                     'verified_at' => $o->verified_at ?? now(), 'verified_by' => $o->verified_by ?? $oleh]);
             }

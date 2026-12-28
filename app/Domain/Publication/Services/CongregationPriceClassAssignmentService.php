@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\DB;
  */
 class CongregationPriceClassAssignmentService
 {
-    public function assign(string $organizationId, PublicationPriceClass $priceClass, array $metadata = [], ?string $oleh = null): PublicationCongregationPriceClass
+    public function assign(string $organizationId, PublicationPriceClass $priceClass, array $metadata = [], ?string $oleh = null, ?string $alasan = null): PublicationCongregationPriceClass
     {
         $organisasi = $this->pemesan($organizationId);
         $ada = PublicationCongregationPriceClass::where('organization_id', $organisasi->uid)->first();
@@ -33,7 +33,7 @@ class CongregationPriceClassAssignmentService
             ['organization_id' => $organisasi->uid],
             ['price_class' => $priceClass, 'metadata' => $metadata],
         );
-        $this->catat($organisasi->uid, Log::TETAPKAN, $ada?->price_class, $priceClass, $oleh);
+        $this->catat($organisasi->uid, Log::TETAPKAN, $ada?->price_class, $priceClass, $oleh, $alasan);
 
         return $baru;
     }
